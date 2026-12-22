@@ -95,11 +95,6 @@ export const CONFIG = {
     attempts: 200,
   },
 
-  button: {
-    /** 動き出してからこの時間は2回目の押下を無視する（連打ですぐ止まるのを防ぐ） */
-    minMoveMs: 200,
-  },
-
   hook: {
     /** 輪っかが -1 → 1 → -1 と一往復する時間 */
     ringPeriodMs: 2400,

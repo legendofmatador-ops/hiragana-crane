@@ -10,7 +10,7 @@ export interface PlayControlsDeps {
 /**
  * 3種類の操作デッキ（button / lever / hook）を管理する。
  * - 今押せるボタンだけを明るく光らせる
- * - レバーとフックは Pointer Events + setPointerCapture を使い、
+ * - どの操作も Pointer Events + setPointerCapture を使い、
  *   pointerup / pointercancel / lostpointercapture / blur / 降下開始時に必ず 0 を送る
  */
 export class PlayControlsView {
@@ -23,6 +23,11 @@ export class PlayControlsView {
   // button 式要素
   private btnRight: HTMLButtonElement | null = null;
   private btnUp: HTMLButtonElement | null = null;
+  private heldButton: {
+    readonly button: 'right' | 'up';
+    readonly pointerId: number;
+    readonly element: HTMLButtonElement;
+  } | null = null;
   private stepDots: HTMLElement | null = null;
 
   // lever 式要素
@@ -52,6 +57,7 @@ export class PlayControlsView {
 
   /** レバー・フックの押しっぱなしを強制解除し、必ず 0 を送る */
   releaseAllDirectional(): void {
+    this.releaseHeldButton();
     if (this.activeLeverPointer !== null || this.leverIsNonZero) {
       this.activeLeverPointer = null;
       this.leverIsNonZero = false;
@@ -88,6 +94,9 @@ export class PlayControlsView {
     const { phase } = machine;
 
     if (machine.control === 'button') {
+      // 端に着いて自動で止まったら、指が残っていても押し終わりにする
+      const holding = this.heldButton?.button === 'right' ? 'moving_right' : 'moving_up';
+      if (this.heldButton && phase !== holding) this.releaseHeldButton();
       const rightLit = !blocked && ((phase === 'idle' && canAfford) || phase === 'moving_right');
       const upLit = !blocked && (phase === 'wait_up' || phase === 'moving_up');
 
@@ -95,13 +104,13 @@ export class PlayControlsView {
         this.btnRight.classList.toggle('is-lit', rightLit);
         this.btnRight.disabled = !rightLit;
         const label = this.btnRight.querySelector('.ctrl-sub');
-        if (label) label.textContent = phase === 'moving_right' ? 'とめる' : 'みぎへ';
+        if (label) label.textContent = phase === 'moving_right' ? 'はなす' : 'みぎへ';
       }
       if (this.btnUp) {
         this.btnUp.classList.toggle('is-lit', upLit);
         this.btnUp.disabled = !upLit;
         const label = this.btnUp.querySelector('.ctrl-sub');
-        if (label) label.textContent = phase === 'moving_up' ? 'とめる' : 'おくへ';
+        if (label) label.textContent = phase === 'moving_up' ? 'はなす' : 'おくへ';
       }
       if (this.stepDots) {
         const s1 = this.stepDots.children[0];
@@ -154,6 +163,49 @@ export class PlayControlsView {
     }
   }
 
+  /** 押している間だけアームが動くボタン（実機と同じ） */
+  private makeHoldBtn(
+    button: 'right' | 'up',
+    colorClass: string,
+    arrow: string,
+    label: string,
+  ): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `arcade-btn ${colorClass}`;
+    btn.innerHTML = `<span class="ctrl-arrow">${arrow}</span><span class="ctrl-sub">${label}</span>`;
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (this.deps.isBlocked() || btn.disabled || this.heldButton) return;
+      this.heldButton = { button, pointerId: e.pointerId, element: btn };
+      btn.classList.add('is-pressed');
+      try {
+        btn.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+      this.deps.onButtonTapSound();
+      this.deps.dispatch({ type: 'button_press', button });
+    });
+    const release = (e: PointerEvent) => {
+      if (this.heldButton?.button === button && this.heldButton.pointerId === e.pointerId) {
+        this.releaseHeldButton();
+      }
+    };
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('lostpointercapture', release);
+    return btn;
+  }
+
+  private releaseHeldButton(): void {
+    const held = this.heldButton;
+    if (!held) return;
+    this.heldButton = null;
+    held.element.classList.remove('is-pressed');
+    this.deps.dispatch({ type: 'button_release', button: held.button });
+  }
+
   private buildDeck(control: ControlType): void {
     this.element.replaceChildren();
     this.btnRight = null;
@@ -179,27 +231,8 @@ export class PlayControlsView {
       const row = document.createElement('div');
       row.className = 'ctrl-row ctrl-row--button';
 
-      const rightBtn = document.createElement('button');
-      rightBtn.type = 'button';
-      rightBtn.className = 'arcade-btn arcade-btn--pink';
-      rightBtn.innerHTML = `<span class="ctrl-arrow">→</span><span class="ctrl-sub">みぎへ</span>`;
-      rightBtn.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        if (this.deps.isBlocked() || rightBtn.disabled) return;
-        this.deps.onButtonTapSound();
-        this.deps.dispatch({ type: 'button_press', button: 'right' });
-      });
-
-      const upBtn = document.createElement('button');
-      upBtn.type = 'button';
-      upBtn.className = 'arcade-btn arcade-btn--sky';
-      upBtn.innerHTML = `<span class="ctrl-arrow">↑</span><span class="ctrl-sub">おくへ</span>`;
-      upBtn.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        if (this.deps.isBlocked() || upBtn.disabled) return;
-        this.deps.onButtonTapSound();
-        this.deps.dispatch({ type: 'button_press', button: 'up' });
-      });
+      const rightBtn = this.makeHoldBtn('right', 'arcade-btn--pink', '→', 'みぎへ');
+      const upBtn = this.makeHoldBtn('up', 'arcade-btn--sky', '↑', 'おくへ');
 
       row.append(rightBtn, upBtn);
       this.element.append(dots, row);

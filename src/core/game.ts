@@ -339,24 +339,26 @@ export function createGame({ storage, random }: EngineDeps) {
     startDescent(m);
   }
 
+  /** 実機と同じ：押すと動き出す */
   function pressButton(m: Machine, button: 'right' | 'up'): void {
-    const canStop = m.elapsed >= CONFIG.button.minMoveMs - EPSILON;
     if (button === 'right') {
-      if (m.phase === 'idle' && pay()) {
-        enterPhase(m, 'moving_right');
-        emit({ type: 'arm_move_started' });
-      } else if (m.phase === 'moving_right' && canStop) {
-        enterPhase(m, 'wait_up');
-        emit({ type: 'arm_move_stopped' });
-      }
-    } else if (button === 'up') {
-      if (m.phase === 'wait_up') {
-        enterPhase(m, 'moving_up');
-        emit({ type: 'arm_move_started' });
-      } else if (m.phase === 'moving_up' && canStop) {
-        emit({ type: 'arm_move_stopped' });
-        startDescent(m);
-      }
+      if (m.phase !== 'idle' || !pay()) return;
+      enterPhase(m, 'moving_right');
+    } else {
+      if (m.phase !== 'wait_up') return;
+      enterPhase(m, 'moving_up');
+    }
+    emit({ type: 'arm_move_started' });
+  }
+
+  /** 離した所で止まる。[↑] はそのまま降下する。端に着いて止まった後の release は無視する */
+  function releaseButton(m: Machine, button: 'right' | 'up'): void {
+    if (button === 'right' && m.phase === 'moving_right') {
+      enterPhase(m, 'wait_up');
+      emit({ type: 'arm_move_stopped' });
+    } else if (button === 'up' && m.phase === 'moving_up') {
+      emit({ type: 'arm_move_stopped' });
+      startDescent(m);
     }
   }
 
@@ -452,6 +454,9 @@ export function createGame({ storage, random }: EngineDeps) {
     switch (input.type) {
       case 'button_press':
         if (m.control === 'button') pressButton(m, input.button);
+        break;
+      case 'button_release':
+        if (m.control === 'button') releaseButton(m, input.button);
         break;
       case 'lever_move':
         if (m.control === 'lever') tilt(m, clampAxis(input.x), clampAxis(input.y));

@@ -39,6 +39,29 @@ it('連打を無視し右端と奥で自動停止', () => {
   }
 });
 
+it('押している間だけ動き、離した所で止まる（実機と同じ）', () => {
+  const g = game();
+  g.select('a');
+  g.press('right');
+  g.advance(400);
+  g.release('up');
+  expect(g.machine().phase).toBe('moving_right');
+  g.release('right');
+  expect(g.machine().phase).toBe('wait_up');
+  const { x } = g.machine().arm.position;
+  expect(x).toBeCloseTo(C.machines.standard.moveSpeed * 0.4);
+  // 離した後は動かず、[→] ではやり直せない
+  g.press('right');
+  g.advance(400);
+  expect(g.machine().phase).toBe('wait_up');
+  expect(g.machine().arm.position.x).toBe(x);
+  g.press('up');
+  g.advance(300);
+  g.release('up');
+  expect(g.machine().phase).toBe('descending');
+  expect(g.state().money).toBe(900);
+});
+
 it('斜め移動と一時停止、tick(0)、大きな経過時間', () => {
   const g = game(null);
   g.select('na');

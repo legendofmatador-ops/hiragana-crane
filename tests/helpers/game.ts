@@ -42,6 +42,7 @@ export function game(storage: StorageLike | null = memory(), random = () => 0) {
     expect(condition(), JSON.stringify(state())).toBe(true);
   }
   const press = (button: 'right' | 'up') => send({ type: 'button_press', button });
+  const release = (button: 'right' | 'up') => send({ type: 'button_release', button });
   const lever = (x: number, y: number) => send({ type: 'lever_move', x, y });
   function aim(index = 0) {
     const { plushes, control, theme } = machine();
@@ -50,11 +51,11 @@ export function game(storage: StorageLike | null = memory(), random = () => 0) {
     if (control === 'button') {
       press('right');
       advance(x * ms);
-      press('right');
+      release('right');
       expect(machine().phase).toBe('wait_up');
       press('up');
       advance(z * ms);
-      press('up');
+      release('up');
     } else if (control === 'hook') {
       send({ type: 'hook_move', direction: 1 });
       advance(x * ms);
@@ -85,5 +86,5 @@ export function game(storage: StorageLike | null = memory(), random = () => 0) {
     settle();
     return kinds;
   }
-  return { engine, send, tick, state, events, machine, select, advance, until, press, lever, aim, settle, done, scenes };
+  return { engine, send, tick, state, events, machine, select, advance, until, press, release, lever, aim, settle, done, scenes };
 }

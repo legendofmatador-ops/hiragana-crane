@@ -763,6 +763,7 @@ button {
 }
 
 .arcade-btn {
+  touch-action: none;
   min-width: 86px;
   min-height: 86px;
   padding: 8px 12px;

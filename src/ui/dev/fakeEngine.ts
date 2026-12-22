@@ -53,7 +53,6 @@ export function createFakeEngine(): DevFakeEngine {
   // 台の内部ランタイム
   let machine: MachineState | null = null;
   let phaseElapsedMs = 0;
-  let moveElapsedMs = 0;
   let ringTimeMs = 0;
   let swayTimeMs = 0;
   let leverVec = { x: 0, y: 0 };
@@ -145,7 +144,6 @@ export function createFakeEngine(): DevFakeEngine {
       isRescue: tuning.rescueAfterMisses !== null && miss >= tuning.rescueAfterMisses,
     };
     phaseElapsedMs = 0;
-    moveElapsedMs = 0;
     needsZeroBeforeNextPlay = false;
     scene = 'play';
     emit({ type: 'scene_changed', scene: 'play' });
@@ -382,21 +380,25 @@ export function createFakeEngine(): DevFakeEngine {
           if (machine.phase === 'idle') {
             if (!payIfNeeded()) return;
             machine = { ...machine, phase: 'moving_right' };
-            moveElapsedMs = 0;
             emit({ type: 'arm_move_started' });
-          } else if (machine.phase === 'moving_right' && moveElapsedMs >= CONFIG.button.minMoveMs) {
-            machine = { ...machine, phase: 'wait_up' };
-            emit({ type: 'arm_move_stopped' });
           }
         } else if (input.button === 'up') {
           if (machine.phase === 'wait_up') {
             machine = { ...machine, phase: 'moving_up' };
-            moveElapsedMs = 0;
             emit({ type: 'arm_move_started' });
-          } else if (machine.phase === 'moving_up' && moveElapsedMs >= CONFIG.button.minMoveMs) {
-            emit({ type: 'arm_move_stopped' });
-            beginDescending();
           }
+        }
+        break;
+      }
+
+      case 'button_release': {
+        if (scene !== 'play' || !machine) return;
+        if (input.button === 'right' && machine.phase === 'moving_right') {
+          machine = { ...machine, phase: 'wait_up' };
+          emit({ type: 'arm_move_stopped' });
+        } else if (input.button === 'up' && machine.phase === 'moving_up') {
+          emit({ type: 'arm_move_stopped' });
+          beginDescending();
         }
         break;
       }
@@ -490,7 +492,6 @@ export function createFakeEngine(): DevFakeEngine {
 
     switch (machine.phase) {
       case 'moving_right': {
-        moveElapsedMs += deltaMs;
         pos.x = Math.min(1, pos.x + tuning.moveSpeed * dt);
         machine = { ...machine, arm: { position: pos, open } };
         if (pos.x >= 1) {
@@ -500,7 +501,6 @@ export function createFakeEngine(): DevFakeEngine {
         break;
       }
       case 'moving_up': {
-        moveElapsedMs += deltaMs;
         pos.z = Math.min(1, pos.z + tuning.moveSpeed * dt);
         machine = { ...machine, arm: { position: pos, open } };
         if (pos.z >= 1) {

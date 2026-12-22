@@ -169,8 +169,9 @@ export type GameInput =
   | { readonly type: 'back_to_select' }
   | { readonly type: 'open_zukan' }
   | { readonly type: 'close_zukan' }
-  // Aボタン式。押した瞬間に1回送る（長押し中の繰り返しは送らない）
+  // Aボタン式。押している間だけ動く。押したら press、離したら release を必ず送る
   | { readonly type: 'button_press'; readonly button: 'right' | 'up' }
+  | { readonly type: 'button_release'; readonly button: 'right' | 'up' }
   // レバー式。各軸 -1〜1、y は奥が正。指を離したら (0, 0) を必ず送る
   | { readonly type: 'lever_move'; readonly x: number; readonly y: number }
   | { readonly type: 'catch_press' }
