@@ -12,6 +12,10 @@ it('支払い・ミス・おかわり・消音を保存し、リセットは他�
   g.send({ type:'catch_press' });
   g.settle();
   expect(game(s).state().winStreak).toBe(0);
+  // 倒したままのレバーでは次のプレイを始めない。一度戻してから倒し直す
+  g.lever(1,0);
+  expect(g.events.some(e => e.type === 'money_short')).toBe(false);
+  g.lever(0,0);
   g.lever(1,0);
   expect(g.events).toContainEqual({ type:'money_short' });
   expect(g.machine().phase).toBe('idle');
