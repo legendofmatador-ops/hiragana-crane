@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <defs>
+    <radialGradient id="bg" cx="40%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#fff0f7" />
+      <stop offset="100%" stop-color="#ffc6df" />
+    </radialGradient>
+  </defs>
+  <rect width="192" height="192" rx="44" fill="url(#bg)" />
+  <circle cx="60" cy="60" r="22" fill="#ff9cc4" stroke="#c95686" stroke-width="5" />
+  <circle cx="132" cy="60" r="22" fill="#ff9cc4" stroke="#c95686" stroke-width="5" />
+  <circle cx="96" cy="106" r="62" fill="#ffb8d2" stroke="#c95686" stroke-width="6" />
+  <circle cx="96" cy="108" r="46" fill="#fffafc" />
+  <text x="96" y="128" text-anchor="middle" font-size="68" font-weight="800" fill="#542038"
+    font-family="'Hiragino Maru Gothic ProN', sans-serif">あ</text>
+</svg>
