@@ -78,6 +78,8 @@ export class CraneStage {
   private lookKey = '';
   /** 大写しを片づけ始めてからの秒数 */
   private revealLeave = 0;
+  /** 画面が押されたので、大写しを出さずに（出ていれば片づけて）進む */
+  private isRevealSkipped = false;
   private heldKey: string | null = null;
   private lastPhase: MachineState['phase'] = 'idle';
   private time = 0;
@@ -183,6 +185,11 @@ export class CraneStage {
     this.sparks.length = 0;
     this.excite = 0;
     this.shake = 0;
+  }
+
+  /** 取れた文字の大写しを、すぐに終わらせる */
+  skipReveal(): void {
+    this.isRevealSkipped = true;
   }
 
   emitSparkles(x: number, y: number, z: number, count = 12): void {
@@ -332,6 +339,7 @@ export class CraneStage {
     const winner = this.heldKey ? this.actors.get(this.heldKey) : undefined;
     if (releasing && winner?.mode === 'held') {
       winner.setMode('chute');
+      this.isRevealSkipped = false;
       winner.velocity.set(0, 0.2, 0);
       this.excite = 1;
     }
@@ -417,7 +425,7 @@ export class CraneStage {
     }
     this.shake = 1;
     this.burst(new Vector3(worldX(0), 0.25, worldZ(0)), inFever ? 26 : 46, 1.7);
-    if (inFever) {
+    if (inFever || this.isRevealSkipped) {
       actor.group.visible = false;
       this.finish(actor);
       return;
@@ -432,7 +440,8 @@ export class CraneStage {
 
   private simulateReveal(actor: PlushActor, dt: number, isReading: boolean): void {
     // 文字の読み上げが終わる（releasing が明ける）までは、大写しのまま待つ
-    if (actor.modeTime < 1.7 || !isReading) this.revealLeave = actor.modeTime < 1.7 ? 0 : this.revealLeave + dt;
+    const canLeave = this.isRevealSkipped || (actor.modeTime >= 1.7 && !isReading);
+    this.revealLeave = canLeave ? this.revealLeave + dt : 0;
     actor.modeTime += dt;
     const t = actor.modeTime;
     const grow = Math.min(t / 0.42, 1);

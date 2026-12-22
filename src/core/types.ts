@@ -313,7 +313,8 @@ export type VoiceLineId =
 
 export type VoiceRequest =
   /** delayMs: 効果音が鳴り終わるのを待ってから話し始める */
-  | { readonly kind: 'kana'; readonly id: KanaId; readonly delayMs?: number }
+  /** interrupt: 読んでいる途中の文字を止めて、すぐこの文字に切り替える（ずかん用） */
+  | { readonly kind: 'kana'; readonly id: KanaId; readonly delayMs?: number; readonly interrupt?: boolean }
   | { readonly kind: 'line'; readonly id: VoiceLineId };
 
 /** どのメソッドも例外を投げない。音が出せない環境では黙って何もしない */
@@ -324,7 +325,7 @@ export interface AudioService {
   playBgm(id: BgmId): void;
   stopBgm(): void;
   playSe(id: SeId): void;
-  /** 文字の声は途中で止めない。その間に来た声は、言い終わってから話す */
+  /** 文字の声は、interrupt か stopVoice 以外では止めない。その間に来た声は、言い終わってから話す */
   speak(request: VoiceRequest): void;
   /** 文字を読み上げている間（話し始める前の待ち時間も含む） */
   isReadingKana(): boolean;

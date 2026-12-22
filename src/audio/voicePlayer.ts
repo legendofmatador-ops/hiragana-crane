@@ -10,6 +10,8 @@ const KANA_SPEECH_MAP: ReadonlyMap<KanaId, string> = new Map(
 const PART_GAP_MS = 320;
 /** この時間たっても話し始めなければ、声の出ない環境とみなす */
 const START_LIMIT_MS = 2000;
+/** cancel() の直後に話すと、iPhone では無視されることがあるので間を置く */
+const AFTER_CANCEL_MS = 260;
 
 /** 「アー」…「ア」…「あひるの、ア」。間をあけて1つずつ言う */
 function kanaParts(id: KanaId): string[] {
@@ -22,7 +24,7 @@ function kanaParts(id: KanaId): string[] {
 /**
  * Web Speech API によるひらがな・せりふの読み上げ。
  * - 高めピッチの ja-JP 音声を選択
- * - 文字の声は途中で止めない（止めるのは消音とページが隠れたときだけ）
+ * - 文字の声は、次の声が来ても止めない（止めるのは本人の操作・消音・ページが隠れたときだけ）
  * - cancel() 直後の詰まりや onend 未発火に備えたトークン＋ウォッチドッグガード付き
  */
 export class VoicePlayer {
@@ -37,6 +39,8 @@ export class VoicePlayer {
   private waitingKana: VoiceRequest | null = null;
   private waitingLine: VoiceRequest | null = null;
   private readingKana = false;
+  /** 話している間は参照を持ち続ける。手放すと、終わりの通知が来なくなるブラウザがある */
+  private current: SpeechSynthesisUtterance | null = null;
   private jaVoice: SpeechSynthesisVoice | null = null;
   private readonly onSpeakingChange: (speaking: boolean, isKana: boolean) => void;
 
@@ -116,7 +120,7 @@ export class VoicePlayer {
     const synth = this.getSynth();
     if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return;
 
-    if (this.readingKana) {
+    if (this.readingKana && !(request.kind === 'kana' && request.interrupt)) {
       if (request.kind === 'kana') this.waitingKana = request;
       else this.waitingLine = request;
       return;
@@ -126,7 +130,8 @@ export class VoicePlayer {
     const parts = isKana ? kanaParts(request.id) : [VOICE_LINES[request.id]].filter(Boolean);
     if (!parts.length) return;
 
-    // ここで止まるのは、せりふだけ
+    // ここで止まるのは、せりふと、interrupt で切り替えられた文字だけ
+    this.waitingKana = null;
     const token = ++this.speechToken;
     this.clearTimers();
     const wasBusy = this.isSpeaking || synth.speaking || synth.pending;
@@ -136,17 +141,16 @@ export class VoicePlayer {
     } catch {
       // cancel 失敗でも次へ進む
     }
-    this.isSpeaking = false;
+    this.setSpeakingState(false, false);
     this.readingKana = isKana;
 
-    // cancel() 直後の発話が無視されるブラウザ挙動を避けるためごく短く間を置く
-    const wait = Math.max(isKana ? (request.delayMs ?? 0) : 0, wasBusy ? 60 : 0);
+    const wait = Math.max(isKana ? (request.delayMs ?? 0) : 0, wasBusy ? AFTER_CANCEL_MS : 0);
     const start = () => this.sayPart(synth, parts, 0, isKana, token);
     if (wait > 0) this.pendingTimer = window.setTimeout(start, wait);
     else start();
   }
 
-  private sayPart(synth: SpeechSynthesis, parts: readonly string[], index: number, isKana: boolean, token: number): void {
+  private sayPart(synth: SpeechSynthesis, parts: readonly string[], index: number, isKana: boolean, token: number, isRetry = false): void {
     this.pendingTimer = null;
     if (token !== this.speechToken) return;
     const text = parts[index];
@@ -170,6 +174,7 @@ export class VoicePlayer {
     try {
       if (synth.paused) synth.resume();
       const utt = new SpeechSynthesisUtterance(text);
+      this.current = utt;
       utt.lang = 'ja-JP';
       if (this.jaVoice) utt.voice = this.jaVoice;
       // 文字は、高すぎると子音が聞き取りにくいので、自然な高さでゆっくり
@@ -177,7 +182,7 @@ export class VoicePlayer {
       utt.rate = isKana ? 0.75 : 0.95;
       utt.volume = 1;
       utt.onstart = () => {
-        if (isDone || token !== this.speechToken) return;
+        if (this.current !== utt || isDone || token !== this.speechToken) return;
         // 話し始めたら十分に待つ。onend が来ない端末でだけ、この時間で次へ進む
         this.clearWatchdog();
         this.watchdogTimer = window.setTimeout(next, 2500 + text.length * 500);
@@ -187,7 +192,20 @@ export class VoicePlayer {
       this.setSpeakingState(true, isKana);
       this.watchdogTimer = window.setTimeout(() => {
         if (isDone || token !== this.speechToken) return;
-        this.finishSpeech();
+        isDone = true;
+        try {
+          synth.cancel();
+        } catch {
+          // ignore
+        }
+        // 1度だけ言い直す。それでも始まらなければ、声の出ない環境としてあきらめる
+        if (isRetry) this.finishSpeech();
+        else {
+          this.pendingTimer = window.setTimeout(
+            () => this.sayPart(synth, parts, index, isKana, token, true),
+            AFTER_CANCEL_MS,
+          );
+        }
       }, START_LIMIT_MS);
       synth.speak(utt);
     } catch {
@@ -199,6 +217,7 @@ export class VoicePlayer {
   private finishSpeech(): void {
     this.speechToken++;
     this.clearTimers();
+    this.current = null;
     this.readingKana = false;
     this.setSpeakingState(false, false);
     const next = this.waitingKana ?? this.waitingLine;
@@ -214,6 +233,7 @@ export class VoicePlayer {
     this.speechToken++;
     this.clearTimers();
     this.setSpeakingState(false, false);
+    this.current = null;
     const synth = this.getSynth();
     if (!synth) return;
     try {

@@ -109,6 +109,7 @@ export class OrientationGuardView {
 export class PlayToastView {
   readonly element: HTMLElement;
   private timerMs = 0;
+  private caughtAt: number | null = null;
 
   constructor() {
     this.element = document.createElement('div');
@@ -118,6 +119,7 @@ export class PlayToastView {
 
   showCaught(kanaId: KanaId, isNew: boolean): void {
     this.timerMs = 900;
+    this.caughtAt = performance.now();
     this.element.className = 'play-toast play-toast--caught';
     this.element.innerHTML = `
       <div class="play-toast-plush">${plushImage(kanaId)}</div>
@@ -125,12 +127,14 @@ export class PlayToastView {
         <span class="play-toast-main">「${kanaId}」 とれたよ！</span>
         <span class="play-toast-word">${KANA_WORDS[kanaId]}の ${kanaId}</span>
         ${isNew ? '<span class="play-toast-badge">あたらしい！</span>' : ''}
+        <span class="play-toast-skip">がめんを おすと つぎへ</span>
       </div>
     `;
   }
 
   showMiss(isRescueNext: boolean): void {
     this.timerMs = 1500;
+    this.caughtAt = null;
     this.element.className = 'play-toast play-toast--miss';
     this.element.innerHTML = `
       <div class="play-toast-text">
@@ -142,6 +146,7 @@ export class PlayToastView {
 
   showReach(): void {
     this.timerMs = 1600;
+    this.caughtAt = null;
     this.element.className = 'play-toast play-toast--reach';
     this.element.innerHTML = `
       <div class="play-toast-text">
@@ -150,8 +155,14 @@ export class PlayToastView {
     `;
   }
 
+  /** 「とれたよ」を出してからの時間。出していなければ null */
+  caughtForMs(): number | null {
+    return this.caughtAt === null ? null : performance.now() - this.caughtAt;
+  }
+
   clear(): void {
     this.timerMs = 0;
+    this.caughtAt = null;
     this.element.className = 'play-toast is-hidden';
   }
 

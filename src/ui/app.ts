@@ -34,6 +34,7 @@ function formatYen(amount: number): string {
 }
 
 const REACH_DELAY_MS = 1200;
+const SKIP_GUARD_MS = 500;
 const ROW_VOICE_DELAY_MS = 700;
 
 export const createApp: CreateApp = ({ root, engine, audio }) => {
@@ -87,6 +88,20 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
     confirmDialog.getOpen() ||
     orientationGuard.getLandscape() ||
     engine.getState().cutscene !== null;
+
+  // 文字が取れたときの表示と読み上げは、画面を1回押すと終わる。取れた瞬間の連打では飛ばさない
+  shell.addEventListener(
+    'pointerdown',
+    (e) => {
+      const shownMs = toast.caughtForMs();
+      if (shownMs === null || shownMs < SKIP_GUARD_MS || engine.getState().scene !== 'play' || isInputBlocked()) return;
+      if (e.target instanceof Element && e.target.closest('.hud-btn--mute')) return;
+      audio.stopVoice();
+      toast.clear();
+      if (craneRenderer && 'skipReveal' in craneRenderer) craneRenderer.skipReveal();
+    },
+    { capture: true },
+  );
 
   shell.append(sceneHost, cutsceneOverlay.element, confirmDialog.element, orientationGuard.element);
   root.replaceChildren(shell);
@@ -603,7 +618,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
           tile.classList.add('is-pop');
           if (caught) {
             audio.playSe('tap');
-            audio.speak({ kind: 'kana', id: kanaId as KanaId });
+            audio.speak({ kind: 'kana', id: kanaId as KanaId, delayMs: 200, interrupt: true });
           } else {
             audio.playSe('arm_stop');
           }
