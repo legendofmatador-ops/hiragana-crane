@@ -6,7 +6,11 @@ import { VoicePlayer } from './voicePlayer';
 
 /** 効果音に埋もれず、スマホの小さなスピーカーでも聞こえる大きさ */
 const BGM_BASE_GAIN = 2.2;
-const BGM_DUCK_GAIN = 0.8;
+/** せりふの間 */
+const BGM_DUCK_GAIN = 0.45;
+/** 文字を読む間は、BGM も効果音もぐっと下げる */
+const BGM_KANA_GAIN = 0.16;
+const SE_KANA_GAIN = 0.2;
 const SE_BASE_GAIN = 0.85;
 const EPS = 0.0001;
 
@@ -132,15 +136,20 @@ export const createAudio: CreateAudio = () => {
     }
   };
 
-  const applyDucking = (duck: boolean): void => {
+  const applyDucking = (duck: boolean, isKana: boolean): void => {
     isVoiceDucking = duck;
     if (!ctx || !bgmDuckGain) return;
     try {
       const now = ctx.currentTime;
-      const target = duck ? BGM_DUCK_GAIN : BGM_BASE_GAIN;
+      const target = duck ? (isKana ? BGM_KANA_GAIN : BGM_DUCK_GAIN) : BGM_BASE_GAIN;
       bgmDuckGain.gain.cancelScheduledValues(now);
       bgmDuckGain.gain.setValueAtTime(Math.max(EPS, bgmDuckGain.gain.value), now);
       bgmDuckGain.gain.linearRampToValueAtTime(target, now + (duck ? 0.12 : 0.32));
+      if (seGain) {
+        seGain.gain.cancelScheduledValues(now);
+        seGain.gain.setValueAtTime(Math.max(EPS, seGain.gain.value), now);
+        seGain.gain.linearRampToValueAtTime(duck && isKana ? SE_KANA_GAIN : SE_BASE_GAIN, now + 0.12);
+      }
     } catch {
       // ignore
     }
@@ -153,7 +162,7 @@ export const createAudio: CreateAudio = () => {
   });
 
   const sePlayer = new SePlayer();
-  const voicePlayer = new VoicePlayer((speaking) => applyDucking(speaking));
+  const voicePlayer = new VoicePlayer(applyDucking);
 
   const applyMasterMute = (muted: boolean): void => {
     if (!ctx || !masterGain) return;
@@ -257,6 +266,10 @@ export const createAudio: CreateAudio = () => {
       } catch {
         // ignore
       }
+    },
+
+    isReadingKana(): boolean {
+      return voicePlayer.isReadingKana();
     },
 
     stopVoice(): void {

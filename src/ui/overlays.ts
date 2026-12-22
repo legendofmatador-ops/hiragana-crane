@@ -117,7 +117,7 @@ export class PlayToastView {
   }
 
   showCaught(kanaId: KanaId, isNew: boolean): void {
-    this.timerMs = 2600;
+    this.timerMs = 900;
     this.element.className = 'play-toast play-toast--caught';
     this.element.innerHTML = `
       <div class="play-toast-plush">${plushImage(kanaId)}</div>

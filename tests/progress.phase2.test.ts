@@ -60,9 +60,12 @@ it('連続獲得は台をまたぎ、演出中は時計と入力を止める', (
 });
 
 it.each(['idle','aiming','descending'])('フィーバー時間切れ %s', phase => {
-  const g = game(memory({ winStreak: 2 }));
+  let roll = 0;
+  const g = game(memory({ winStreak: 2 }), () => roll);
   g.select('na');
   g.aim();
+  // フィーバー台ではぬいぐるみを奥に置き、手前で降ろして空振りさせる
+  roll = 1 - Number.EPSILON;
   g.settle();
   expect(g.scenes()).toEqual(['fever_intro']);
   expect(g.machine()).toMatchObject({ id:'fever', control:'lever' });

@@ -3,7 +3,8 @@ import { game, memory } from './helpers/game';
 
 it('支払い・ミス・おかわり・消音を保存し、リセットは他のキーを保持', () => {
   const s = memory({ money:100, counts:{ あ:1 }, winStreak:1 });
-  const g = game(s);
+  // ぬいぐるみを奥に置き、手前で降ろして空振りさせる
+  const g = game(s, () => 1 - Number.EPSILON);
   g.select('na');
   g.send({ type:'refill_money' });
   expect(g.state().money).toBe(100);

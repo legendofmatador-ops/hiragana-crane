@@ -6,17 +6,23 @@ const KANA_SPEECH_MAP: ReadonlyMap<KanaId, string> = new Map(
   KANA.map((k) => [k.id, k.speech]),
 );
 
-/** 1文字だけだと一瞬で聞き取れないので、くり返してから、ことばの例を付ける */
-function kanaSpeech(id: KanaId, brief: boolean): string {
-  const sound = KANA_SPEECH_MAP.get(id) ?? '';
+/** 部分と部分の間。続けて言うと1文字の音が埋もれる */
+const PART_GAP_MS = 320;
+/** この時間たっても話し始めなければ、声の出ない環境とみなす */
+const START_LIMIT_MS = 2000;
+
+/** 「アー」…「ア」…「あひるの、ア」。間をあけて1つずつ言う */
+function kanaParts(id: KanaId): string[] {
+  const sound = KANA_SPEECH_MAP.get(id);
   const word = KANA_WORDS[id];
-  if (!sound) return '';
-  return brief || !word ? `${sound}、${sound}！` : `${sound}、${sound}。　${word}の、${sound}！`;
+  if (!sound) return [];
+  return [`${sound}ー`, sound, ...(word ? [`${word}の、${sound}`] : [])];
 }
 
 /**
  * Web Speech API によるひらがな・せりふの読み上げ。
  * - 高めピッチの ja-JP 音声を選択
+ * - 文字の声は途中で止めない（止めるのは消音とページが隠れたときだけ）
  * - cancel() 直後の詰まりや onend 未発火に備えたトークン＋ウォッチドッグガード付き
  */
 export class VoicePlayer {
@@ -27,13 +33,14 @@ export class VoicePlayer {
   private isSpeaking = false;
   private pendingTimer: number | null = null;
   private watchdogTimer: number | null = null;
-  /** 文字の声の途中に来たせりふ。言い終わったら話す（最後の1つだけ） */
+  /** 文字の声の途中に来た声。言い終わったら文字→せりふの順に話す（それぞれ最後の1つだけ） */
+  private waitingKana: VoiceRequest | null = null;
   private waitingLine: VoiceRequest | null = null;
-  private speakingKana = false;
+  private readingKana = false;
   private jaVoice: SpeechSynthesisVoice | null = null;
-  private readonly onSpeakingChange: (speaking: boolean) => void;
+  private readonly onSpeakingChange: (speaking: boolean, isKana: boolean) => void;
 
-  constructor(onSpeakingChange: (speaking: boolean) => void) {
+  constructor(onSpeakingChange: (speaking: boolean, isKana: boolean) => void) {
     this.onSpeakingChange = onSpeakingChange;
     this.initVoiceList();
   }
@@ -100,28 +107,28 @@ export class VoicePlayer {
     if (suspended) this.stop();
   }
 
+  isReadingKana(): boolean {
+    return this.readingKana;
+  }
+
   speak(request: VoiceRequest): void {
     if (this.muted || this.suspended) return;
     const synth = this.getSynth();
     if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return;
 
-    const text =
-      request.kind === 'kana'
-        ? kanaSpeech(request.id, request.brief ?? false)
-        : VOICE_LINES[request.id] ?? '';
-    if (!text) return;
-
-    if (request.kind === 'line' && this.speakingKana && this.isSpeaking) {
-      this.waitingLine = request;
+    if (this.readingKana) {
+      if (request.kind === 'kana') this.waitingKana = request;
+      else this.waitingLine = request;
       return;
     }
-    this.waitingLine = null;
-    this.speakingKana = request.kind === 'kana';
 
-    // 進行中の発話・タイマーを無効化（古い通知で新しい発話状態を壊さない）
+    const isKana = request.kind === 'kana';
+    const parts = isKana ? kanaParts(request.id) : [VOICE_LINES[request.id]].filter(Boolean);
+    if (!parts.length) return;
+
+    // ここで止まるのは、せりふだけ
     const token = ++this.speechToken;
     this.clearTimers();
-
     const wasBusy = this.isSpeaking || synth.speaking || synth.pending;
     try {
       if (synth.paused) synth.resume();
@@ -129,79 +136,84 @@ export class VoicePlayer {
     } catch {
       // cancel 失敗でも次へ進む
     }
+    this.isSpeaking = false;
+    this.readingKana = isKana;
 
-    const startUtterance = () => {
-      if (token !== this.speechToken || this.muted || this.suspended) return;
-      try {
-        if (synth.paused) synth.resume();
-        const utt = new SpeechSynthesisUtterance(text);
-        utt.lang = 'ja-JP';
-        if (this.jaVoice) utt.voice = this.jaVoice;
-        // 4〜6歳向けの明るく聞き取りやすい高めの声
-        utt.pitch = request.kind === 'kana' ? 1.38 : 1.34;
-        utt.rate = request.kind === 'kana' ? 0.82 : 1.0;
-        utt.volume = 1.0;
+    // cancel() 直後の発話が無視されるブラウザ挙動を避けるためごく短く間を置く
+    const wait = Math.max(isKana ? (request.delayMs ?? 0) : 0, wasBusy ? 60 : 0);
+    const start = () => this.sayPart(synth, parts, 0, isKana, token);
+    if (wait > 0) this.pendingTimer = window.setTimeout(start, wait);
+    else start();
+  }
 
-        const finish = () => {
-          if (token !== this.speechToken) return;
-          this.clearWatchdog();
-          this.setSpeakingState(false);
-          this.speakWaitingLine();
-        };
-
-        utt.onstart = () => {
-          if (token !== this.speechToken) return;
-          this.setSpeakingState(true);
-        };
-        utt.onend = finish;
-        utt.onerror = finish;
-
-        this.setSpeakingState(true);
-        // Safari/Chrome で onend が来ない詰まりを防ぐ安全タイマー
-        const watchdogMs = Math.max(2400, text.length * 320 + 1200);
-        this.watchdogTimer = window.setTimeout(() => {
-          if (token !== this.speechToken) return;
-          try {
-            synth.cancel();
-          } catch {
-            // ignore
-          }
-          this.setSpeakingState(false);
-          this.speakWaitingLine();
-        }, watchdogMs);
-
-        synth.speak(utt);
-      } catch {
-        if (token === this.speechToken) {
-          this.setSpeakingState(false);
-        }
+  private sayPart(synth: SpeechSynthesis, parts: readonly string[], index: number, isKana: boolean, token: number): void {
+    this.pendingTimer = null;
+    if (token !== this.speechToken) return;
+    const text = parts[index];
+    if (text === undefined) {
+      this.finishSpeech();
+      return;
+    }
+    let isDone = false;
+    const next = () => {
+      if (isDone || token !== this.speechToken) return;
+      isDone = true;
+      this.clearWatchdog();
+      if (index + 1 >= parts.length) this.finishSpeech();
+      else {
+        this.pendingTimer = window.setTimeout(
+          () => this.sayPart(synth, parts, index + 1, isKana, token),
+          PART_GAP_MS,
+        );
       }
     };
-
-    if (wasBusy) {
-      // cancel() 直後の発話が無視されるブラウザ挙動を避けるためごく短く間を置く
-      this.pendingTimer = window.setTimeout(() => {
-        this.pendingTimer = null;
-        startUtterance();
-      }, 35);
-    } else {
-      startUtterance();
+    try {
+      if (synth.paused) synth.resume();
+      const utt = new SpeechSynthesisUtterance(text);
+      utt.lang = 'ja-JP';
+      if (this.jaVoice) utt.voice = this.jaVoice;
+      // 文字は、高すぎると子音が聞き取りにくいので、自然な高さでゆっくり
+      utt.pitch = isKana ? 1.12 : 1.25;
+      utt.rate = isKana ? 0.75 : 0.95;
+      utt.volume = 1;
+      utt.onstart = () => {
+        if (isDone || token !== this.speechToken) return;
+        // 話し始めたら十分に待つ。onend が来ない端末でだけ、この時間で次へ進む
+        this.clearWatchdog();
+        this.watchdogTimer = window.setTimeout(next, 2500 + text.length * 500);
+      };
+      utt.onend = next;
+      utt.onerror = next;
+      this.setSpeakingState(true, isKana);
+      this.watchdogTimer = window.setTimeout(() => {
+        if (isDone || token !== this.speechToken) return;
+        this.finishSpeech();
+      }, START_LIMIT_MS);
+      synth.speak(utt);
+    } catch {
+      this.finishSpeech();
     }
   }
 
-  private speakWaitingLine(): void {
-    const line = this.waitingLine;
-    this.speakingKana = false;
-    this.waitingLine = null;
-    if (line) this.speak(line);
+  /** 言い終わった後。待っていた声があれば続ける */
+  private finishSpeech(): void {
+    this.speechToken++;
+    this.clearTimers();
+    this.readingKana = false;
+    this.setSpeakingState(false, false);
+    const next = this.waitingKana ?? this.waitingLine;
+    if (this.waitingKana) this.waitingKana = null;
+    else this.waitingLine = null;
+    if (next) this.speak(next);
   }
 
   stop(): void {
+    this.waitingKana = null;
     this.waitingLine = null;
-    this.speakingKana = false;
+    this.readingKana = false;
     this.speechToken++;
     this.clearTimers();
-    this.setSpeakingState(false);
+    this.setSpeakingState(false, false);
     const synth = this.getSynth();
     if (!synth) return;
     try {
@@ -211,10 +223,10 @@ export class VoicePlayer {
     }
   }
 
-  private setSpeakingState(speaking: boolean): void {
+  private setSpeakingState(speaking: boolean, isKana: boolean): void {
     if (this.isSpeaking === speaking) return;
     this.isSpeaking = speaking;
-    this.onSpeakingChange(speaking);
+    this.onSpeakingChange(speaking, isKana);
   }
 
   private clearWatchdog(): void {

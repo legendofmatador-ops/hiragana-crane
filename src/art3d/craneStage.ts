@@ -43,9 +43,12 @@ const PEEK = { up: 1.75, lever: 1.05 } as const;
 const REVEAL_DEPTH = 2.7;
 const MAX_SPARKS = 220;
 
-/** 取り出し口の上から、ぬいぐるみの並ぶ範囲（x 0.25〜0.92）の右端まで */
-const worldX = (x: number) => (x < 0.25 ? -0.7 + x * 0.8 : -0.5 + (x - 0.25) * 1.88);
-const worldZ = (z: number) => (z < 0.3 ? 0.56 - z * 0.3 : 0.47 - (z - 0.3) * 1.75);
+/**
+ * 取り出し口の上（0, 0）からの位置。必ず一直線の式にし、左右と奥行きの倍率も近づける。
+ * 途中で傾きを変えると、一定の速さで動かしてもアームの速さが急に変わって見える。
+ */
+const worldX = (x: number) => -0.7 + x * 1.5;
+const worldZ = (z: number) => 0.56 - z * 1.35;
 
 interface Spark {
   readonly position: Vector3;
@@ -73,6 +76,8 @@ export class CraneStage {
   private readonly extras = new Set<PlushActor>();
   private cabinet: Cabinet | null = null;
   private lookKey = '';
+  /** 大写しを片づけ始めてからの秒数 */
+  private revealLeave = 0;
   private heldKey: string | null = null;
   private lastPhase: MachineState['phase'] = 'idle';
   private time = 0;
@@ -362,7 +367,7 @@ export class CraneStage {
     for (const actor of [...this.actors.values(), ...this.extras]) {
       if (actor.mode === 'held') this.simulateHeld(actor, machine, dt);
       else if (actor.mode === 'chute') this.simulateChute(actor, dt, inFever);
-      else if (actor.mode === 'reveal') this.simulateReveal(actor, dt);
+      else if (actor.mode === 'reveal') this.simulateReveal(actor, dt, machine.phase === 'releasing');
       else {
         if (pressing) actor.shove(head, dt * 9);
         if (actor.updateFree(dt) === 'landed') {
@@ -425,11 +430,13 @@ export class CraneStage {
     actor.squash.value = 0.3;
   }
 
-  private simulateReveal(actor: PlushActor, dt: number): void {
+  private simulateReveal(actor: PlushActor, dt: number, isReading: boolean): void {
+    // 文字の読み上げが終わる（releasing が明ける）までは、大写しのまま待つ
+    if (actor.modeTime < 1.7 || !isReading) this.revealLeave = actor.modeTime < 1.7 ? 0 : this.revealLeave + dt;
     actor.modeTime += dt;
     const t = actor.modeTime;
     const grow = Math.min(t / 0.42, 1);
-    const leave = Math.max(0, (t - 1.75) / 0.3);
+    const leave = this.revealLeave / 0.3;
     // 行きすぎてから戻る動き
     const back = 1 + 2.4 * (grow - 1) ** 3 + 1.4 * (grow - 1) ** 2;
     const size = PLUSH_SIZE * (0.35 + 0.9 * back) * (1 - Math.min(leave, 1) ** 2);

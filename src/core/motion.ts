@@ -8,16 +8,20 @@ import type { PlayPhase } from './types';
 
 export const EPSILON = 1e-6;
 
-type TimedPhase = keyof typeof CONFIG.cycleMs;
+type TimedPhase = keyof typeof CONFIG.cycleMs | 'returning';
 
-const isTimed = (phase: PlayPhase): phase is TimedPhase => Object.hasOwn(CONFIG.cycleMs, phase);
+const isTimed = (phase: PlayPhase): phase is TimedPhase =>
+  phase === 'returning' || Object.hasOwn(CONFIG.cycleMs, phase);
 
 const clamp01 = (v: number): number => Math.min(Math.max(v, 0), 1);
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
+/** 戻りは、操作中と同じ速さで動かす（遠いほど時間がかかる） */
 const duration = (machine: Machine, phase: TimedPhase): number =>
-  CONFIG.cycleMs[phase] * machine.tuning.cycleScale;
+  phase === 'returning'
+    ? Math.max((Math.hypot(machine.from.x, machine.from.z - idleZ(machine.control)) / machine.tuning.moveSpeed) * 1000, 1)
+    : CONFIG.cycleMs[phase] * machine.tuning.cycleScale;
 
 /** 持ち上げの途中で落とすぬいぐるみを、まだ持っているか */
 const isSlipPending = (machine: Machine): boolean =>
@@ -41,7 +45,8 @@ export function advance(machine: Machine, ms: number): void {
   if (phase === 'moving_right') machine.x = clamp01(machine.x + move);
   else if (phase === 'moving_up') machine.z = clamp01(machine.z + move);
   else if (phase === 'aiming') {
-    const length = Math.max(Math.hypot(machine.input.x, machine.input.y), 1);
+    // 傾きの大きさに関わらず同じ速さにする。向きだけを使う
+    const length = Math.hypot(machine.input.x, machine.input.y) || 1;
     machine.x = clamp01(machine.x + (machine.input.x / length) * move);
     if (machine.control !== 'hook') {
       machine.z = clamp01(machine.z + (machine.input.y / length) * move);

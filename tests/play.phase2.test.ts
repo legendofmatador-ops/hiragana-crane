@@ -63,7 +63,8 @@ it('押している間だけ動き、離した所で止まる（実機と同じ�
 });
 
 it('斜め移動と一時停止、tick(0)、大きな経過時間', () => {
-  const g = game(null);
+  // ぬいぐるみを奥に置き、手前で降ろして空振りさせる
+  const g = game(null, () => 1 - Number.EPSILON);
   g.select('na');
   g.lever(1, 1);
   expect(g.machine().phase).toBe('aiming');
@@ -80,7 +81,7 @@ it('斜め移動と一時停止、tick(0)、大きな経過時間', () => {
   const before = structuredClone(g.state());
   g.tick(0);
   expect(g.state()).toEqual(before);
-  g.tick(Object.values(C.cycleMs).reduce<number>((a,b) => a+b, 0) + 1);
+  g.tick(Object.values(C.cycleMs).reduce<number>((a,b) => a+b, 0) + 1000);
   expect(g.machine().phase).toBe('idle');
   expect(g.events.map(e => e.type).filter(t => ['arm_descending','arm_grabbed','play_missed'].includes(t)))
     .toEqual(['arm_descending','arm_grabbed','play_missed']);

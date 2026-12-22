@@ -7,7 +7,7 @@ import type { ControlType } from '../core/types';
 
 /** 腕前と確率に関わる台ごとの設定 */
 export interface MachineTuning {
-  /** 自動降下までの移動の速さ */
+  /** 操作中と、戻りの移動の速さ */
   readonly moveSpeed: number;
   /** 降下・持ち上げ・戻りにかかる時間の倍率。小さいほど速い */
   readonly cycleScale: number;
@@ -25,10 +25,10 @@ export interface MachineTuning {
 }
 
 const STANDARD: MachineTuning = {
-  moveSpeed: 0.32,
+  moveSpeed: 0.52,
   cycleScale: 1,
-  hitRadius: 0.11,
-  grazeRadius: 0.17,
+  hitRadius: 0.133,
+  grazeRadius: 0.205,
   hitRate: 0.8,
   grazeRate: 0.4,
   swayAmplitude: 0,
@@ -56,29 +56,28 @@ export const CONFIG = {
     standard: STANDARD,
     boss: {
       ...STANDARD,
-      hitRadius: 0.09,
-      grazeRadius: 0.13,
+      hitRadius: 0.109,
+      grazeRadius: 0.157,
       hitRate: 0.7,
       grazeRate: 0.25,
-      swayAmplitude: 0.03,
+      swayAmplitude: 0.037,
       rescueAfterMisses: 4,
     },
     fever: {
       ...STANDARD,
-      hitRadius: 0.16,
-      grazeRadius: 0.24,
+      hitRadius: 0.193,
+      grazeRadius: 0.29,
       hitRate: 1,
       grazeRate: 0.9,
       rescueAfterMisses: null,
     },
   } satisfies Record<string, MachineTuning>,
 
-  /** cycleScale = 1 のときの各動作の時間 */
+  /** cycleScale = 1 のときの各動作の時間。戻り（returning）は moveSpeed で動くのでここには無い */
   cycleMs: {
     descending: 1100,
     grabbing: 400,
     lifting: 1000,
-    returning: 1200,
     releasing: 700,
   },
 
@@ -103,10 +102,10 @@ export const CONFIG = {
 
   /** ぬいぐるみを置く範囲。左手前（0, 0）はアームの初期位置と取り出し口 */
   field: {
-    minX: 0.25,
-    maxX: 0.92,
-    minZ: 0.3,
-    maxZ: 0.9,
+    minX: 0.18,
+    maxX: 0.97,
+    minZ: 0.14,
+    maxZ: 0.85,
   },
 
   fever: {

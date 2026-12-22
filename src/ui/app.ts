@@ -524,7 +524,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
 
     const canAfford = inFever || state.money >= CONFIG.economy.playCost;
     playControls.update(machine, canAfford);
-    toast.tick(deltaMs);
+    if (!audio.isReadingKana()) toast.tick(deltaMs);
     craneRenderer.render(machine, deltaMs, inFever);
   };
 
@@ -773,7 +773,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
         break;
       case 'plush_caught':
         audio.playSe('get');
-        audio.speak({ kind: 'kana', id: event.kanaId, brief: event.inFever });
+        audio.speak({ kind: 'kana', id: event.kanaId, delayMs: 450 });
         if (craneRenderer) {
           craneRenderer.emitSparkles(0.08, 0.2, 0.1, 16);
         }
@@ -786,12 +786,14 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
         break;
       case 'fever_reach':
         // 「とれたよ」の表示と文字の読み上げが終わってから知らせる
-        runLater(REACH_DELAY_MS, () => {
+        const tellReach = () => {
+          if (audio.isReadingKana()) return runLater(200, tellReach);
           if (engine.getState().scene !== 'play' || engine.getState().cutscene) return;
           audio.playSe('reach');
           audio.speak({ kind: 'line', id: 'reach' });
           toast.showReach();
-        });
+        };
+        runLater(REACH_DELAY_MS, tellReach);
         break;
       case 'fever_started':
         audio.playSe('fever_start');

@@ -584,7 +584,7 @@ export function createFakeEngine(): DevFakeEngine {
       }
       case 'returning': {
         phaseElapsedMs += deltaMs;
-        const dur = CONFIG.cycleMs.returning * scale;
+        const dur = 1200 * scale;
         const t = Math.min(1, phaseElapsedMs / dur);
         pos.x = pendingStartPos.x * (1 - t);
         pos.z = pendingStartPos.z * (1 - t);
