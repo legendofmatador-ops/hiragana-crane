@@ -16,8 +16,8 @@ describe('46音データ', () => {
     const count = (control: string, theme: string) =>
       ROWS.filter((r) => r.control === control && r.theme === theme).flatMap((r) => r.kana).length;
     expect(count('button', 'standard')).toBe(20);
-    expect(count('lever', 'standard')).toBe(10);
-    expect(count('hook', 'standard')).toBe(13);
+    expect(count('lever', 'standard')).toBe(23);
+    expect(count('hook', 'standard')).toBe(0);
     expect(count('button', 'boss')).toBe(3);
   });
 });

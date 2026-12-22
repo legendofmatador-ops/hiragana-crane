@@ -71,6 +71,7 @@ export class PlushActor {
   mode: ActorMode = 'floor';
   modeTime = 0;
   bounces = 0;
+  private excited = 0;
   private readonly eyes: Mesh[] = [];
   private readonly seed: number;
   private readonly restYaw: number;
@@ -163,6 +164,12 @@ export class PlushActor {
     return (this.shape.height / 2 + 0.05) * PLUSH_SIZE;
   }
 
+  /** 狙われている間は、ふくらんで目を見開く */
+  setExcited(on: boolean, dt: number): void {
+    this.excited += ((on ? 1 : 0) - this.excited) * (1 - Math.exp(-dt * 12));
+    if (this.mode === 'floor' || this.mode === 'held') this.group.scale.setScalar(PLUSH_SIZE * (1 + this.excited * 0.12));
+  }
+
   setMode(mode: ActorMode): void {
     if (this.mode === mode) return;
     this.mode = mode;
@@ -251,7 +258,7 @@ export class PlushActor {
     (fur.geometry as ReturnType<typeof furGeometry>).instanceCount = shells;
 
     const blink = this.clock % 4.3 < 0.13 ? 0.12 : 1;
-    const wide = this.mode === 'held' || this.mode === 'falling' ? 1.18 : 1;
+    const wide = this.mode === 'held' || this.mode === 'falling' ? 1.18 : 1 + this.excited * 0.25;
     for (const eye of this.eyes) eye.scale.set(0.05 * wide, 0.05 * wide * blink, 0.05);
   }
 

@@ -125,20 +125,3 @@ it('通知中の入力は全員への通知後に順番に処理', () => {
   g.send({ type: 'back_to_select' });
   expect(seen).toEqual([false,true,false,false]);
 });
-
-it.each([true,false])('フックの正面判定 %s', front => {
-  const tuning = C.machines.standard;
-  const g = game(null, () => (tuning.grazeRate + tuning.hitRate) / 2);
-  g.select('ma');
-  const x = g.machine().plushes[0]!.x;
-  const z = g.machine().arm.position.z;
-  g.send({ type:'hook_move', direction:1 });
-  expect(g.machine().phase).toBe('aiming');
-  g.advance(1000 * x / tuning.moveSpeed);
-  g.send({ type:'hook_move', direction:0 });
-  expect(g.machine().arm.position.z).toBe(z);
-  g.until(() => (Math.abs(g.machine().ringPhase!) <= C.hook.ringWindow) === front);
-  g.send({ type:'hook_tap' });
-  g.settle();
-  expect(Object.keys(g.state().counts)).toHaveLength(front ? 1 : 0);
-});

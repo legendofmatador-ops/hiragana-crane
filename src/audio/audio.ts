@@ -21,11 +21,52 @@ function resolveAudioContextCtor(): AudioContextCtor | null {
 }
 
 /**
+ * iPhone の消音モードでも鳴らす。Web Audio だけだと消音スイッチで無音になるため、
+ * 「再生」用の音だと伝える。伝える手段がない古い iOS では、無音の <audio> を流して同じ扱いにする。
+ */
+function createSilentModeBypass(): () => void {
+  if (typeof navigator === 'undefined') return () => {};
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  if (session) {
+    return () => {
+      if (session.type !== 'playback') session.type = 'playback';
+    };
+  }
+  if (!/iP(hone|ad|od)/.test(navigator.userAgent)) return () => {};
+  let element: HTMLAudioElement | null = null;
+  return () => {
+    if (!element) {
+      // 0.5秒の無音（8bit・8kHz の WAV）をその場で作る
+      const samples = 4000;
+      const bytes = new Uint8Array(44 + samples).fill(128, 44);
+      const view = new DataView(bytes.buffer);
+      const text = (at: number, value: string) => [...value].forEach((ch, i) => view.setUint8(at + i, ch.charCodeAt(0)));
+      text(0, 'RIFF');
+      view.setUint32(4, 36 + samples, true);
+      text(8, 'WAVEfmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, 8000, true);
+      view.setUint32(28, 8000, true);
+      view.setUint16(32, 1, true);
+      view.setUint16(34, 8, true);
+      text(36, 'data');
+      view.setUint32(40, samples, true);
+      element = new Audio(URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' })));
+      element.loop = true;
+    }
+    if (element.paused) void element.play().catch(() => {});
+  };
+}
+
+/**
  * Web Audio API + Web Speech API による本番オーディオ実装。
  * 音声ファイルは一切使わず、すべてのメソッドは例外を外に出さない。
  */
 export const createAudio: CreateAudio = () => {
   let ctx: AudioContext | null = null;
+  const bypassSilentMode = createSilentModeBypass();
   let masterGain: GainNode | null = null;
   let bgmDuckGain: GainNode | null = null;
   let seGain: GainNode | null = null;
@@ -114,6 +155,7 @@ export const createAudio: CreateAudio = () => {
   return {
     unlock(): void {
       try {
+        bypassSilentMode();
         voicePlayer.unlock();
         const audioCtx = ensureGraph();
         if (!audioCtx) return;

@@ -175,6 +175,10 @@ export class Cabinet {
       paint(512, 512, (ctx) => {
         ctx.fillStyle = look.floor;
         ctx.fillRect(0, 0, 512, 512);
+        // 市松模様。奥ほど細かく見えて、床の奥行きがわかる
+        ctx.fillStyle = look.wallTop;
+        ctx.globalAlpha = theme === 'standard' ? 0.42 : 0.6;
+        for (let i = 0; i < 64; i++) if ((i + (i >> 3)) % 2) ctx.fillRect((i % 8) * 64, (i >> 3) * 64, 64, 64);
         for (let i = 0; i < 2600; i++) {
           ctx.globalAlpha = random() * 0.75;
           ctx.fillStyle = i % 3 ? '#ffffff' : look.balls[i % look.balls.length]!;
@@ -236,7 +240,7 @@ export class Cabinet {
     random: () => number,
     keep: <T extends { dispose(): void }>(item: T) => T,
   ): void {
-    const total = 210;
+    const total = 120;
     const balls = new InstancedMesh(
       keep(new SphereGeometry(0.062, 16, 12)),
       keep(new MeshPhysicalMaterial({ roughness: 0.28, clearcoat: 0.7, clearcoatRoughness: 0.2 })),
@@ -249,7 +253,8 @@ export class Cabinet {
       do {
         x = (random() - 0.5) * (ROOM.width - 0.16);
         z = (random() - 0.5) * (ROOM.depth - 0.16);
-      } while (x < -0.28 && z > 0.16);
+        // 真ん中は床を見せ、壁ぎわに寄せる
+      } while ((x < -0.28 && z > 0.16) || (Math.abs(x) < 0.84 && z > -0.66));
       const s = 0.8 + random() * 0.45;
       m.makeScale(s, s, s).setPosition(x, 0.02 + random() * 0.035, z);
       balls.setMatrixAt(i, m);

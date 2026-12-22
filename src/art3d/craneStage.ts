@@ -24,6 +24,8 @@ import {
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { KanaId, MachineState } from '../core/types';
+import { CONFIG } from '../data/config';
+import { AimGuide } from './aimGuide';
 import { Cabinet, glowTexture, LOOKS, ROOM } from './cabinet';
 import { Claw } from './claw';
 import { FRAMES } from './frames';
@@ -35,7 +37,9 @@ const HEAD_HIGH = 2.36;
 const HEAD_LOW = 0.98;
 const GRIP_DROP = 0.56;
 /** 見る人の目の高さと、ガラスからの距離 */
-const EYE = { y: 3, distance: 4.6 } as const;
+const EYE = { y: 3.7, distance: 4.6 } as const;
+/** 奥へ動かすときは、本物の台で横から覗き込むように右へ回り込む */
+const PEEK = { up: 1.75, lever: 1.05 } as const;
 const REVEAL_DEPTH = 2.7;
 const MAX_SPARKS = 220;
 
@@ -80,6 +84,8 @@ export class CraneStage {
   private shake = 0;
   private zoom = 0;
   private lookX = 0;
+  private peek = 0;
+  private readonly aim = new AimGuide();
   private readonly sparks: Spark[] = [];
   private readonly sparkGeometry = new BufferGeometry();
   private readonly rays: Mesh;
@@ -119,7 +125,7 @@ export class CraneStage {
     this.key.shadow.radius = 5;
     this.fill.position.set(-1, 1.4, 3);
     this.scene.add(this.key, this.key.target, this.fill, this.ambient);
-    this.scene.add(this.claw.gantry, this.claw.carriage, this.claw.cable, this.claw.head);
+    this.scene.add(this.aim.group, this.claw.gantry, this.claw.carriage, this.claw.cable, this.claw.head);
 
     this.sparkGeometry.setAttribute('position', new BufferAttribute(new Float32Array(MAX_SPARKS * 3), 3));
     this.sparkGeometry.setAttribute('color', new BufferAttribute(new Float32Array(MAX_SPARKS * 3), 3));
@@ -199,11 +205,15 @@ export class CraneStage {
     this.excite = Math.max(0, this.excite - dt * 0.6);
     this.cabinet?.update(this.time, Math.max(this.excite, inFever ? 0.7 : 0), this.reduced.matches);
     this.placeCamera(machine, dt);
+    const targetKey = this.updateAim(machine);
 
     const all = [...this.actors.values(), ...this.extras];
     const busy = all.length > 7 ? 0.7 : 1;
     for (const actor of all) {
-      const reveal = actor.mode === 'reveal' ? 0.32 : 0;
+      // 真下にいるぬいぐるみが光って教える
+      const isTarget = targetKey !== null && this.actors.get(targetKey) === actor;
+      const reveal = actor.mode === 'reveal' ? 0.32 : isTarget ? 0.1 + Math.sin(this.time * 7) * 0.06 : 0;
+      actor.setExcited(isTarget && actor.mode === 'floor', dt);
       const shells = actor.mode === 'reveal' || actor.mode === 'held' ? this.shells : this.shells * busy;
       actor.updateLook(dt, Math.max(9, Math.round(shells)), reveal);
       actor.ring.visible = machine.control === 'hook' && actor.mode !== 'reveal' && actor.mode !== 'chute';
@@ -212,6 +222,27 @@ export class CraneStage {
     }
     this.renderer.render(this.scene, this.camera);
     this.lastPhase = machine.phase;
+  }
+
+  /** アームの真下の目印を動かし、狙いが合っているぬいぐるみの鍵を返す */
+  private updateAim(machine: MachineState): string | null {
+    const { phase, arm } = machine;
+    const aiming = ['idle', 'moving_right', 'wait_up', 'moving_up', 'aiming', 'descending'].includes(phase);
+    let best: { key: string; d: number } | null = null;
+    if (aiming && phase !== 'idle') {
+      for (const p of machine.plushes) {
+        const d = Math.hypot(p.x + p.sway - arm.position.x, p.z - arm.position.z);
+        if (d <= CONFIG.machines[machine.theme].hitRadius && (!best || d < best.d)) {
+          best = { key: `${machine.id}:${p.id}:${p.kanaId}`, d };
+        }
+      }
+    }
+    const head = this.claw.head.position;
+    this.aim.update(worldX(arm.position.x), worldZ(arm.position.z), head.y - 0.5, aiming, best !== null, {
+      x: phase === 'aiming' || phase === 'moving_right',
+      z: phase === 'aiming' || phase === 'wait_up' || phase === 'moving_up',
+    });
+    return best?.key ?? null;
   }
 
   // ───── 状態の取り込み ─────
@@ -487,7 +518,14 @@ export class CraneStage {
     const slack = (ROOM.width - view) / 2;
     const centerX = Math.min(Math.max(this.lookX * 0.4, -slack), slack) + Math.sin(this.time * 61) * jolt;
     const bottom = 0.02 + Math.sin(this.time * 47) * jolt;
-    const eyeX = this.lookX * 0.28;
+    const side =
+      machine.control === 'lever'
+        ? PEEK.lever
+        : ['wait_up', 'moving_up', 'descending', 'grabbing'].includes(machine.phase)
+          ? PEEK.up
+          : 0;
+    this.peek += (side - this.peek) * (1 - Math.exp(-dt * 4.5));
+    const eyeX = this.lookX * 0.28 + this.peek * (1 - 0.4 * Math.max(this.lookX, 0));
     const near = this.camera.near;
     const k = near / EYE.distance;
     this.camera.position.set(eyeX, EYE.y, ROOM.depth / 2 + EYE.distance);
