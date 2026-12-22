@@ -47,8 +47,12 @@ export class VoicePlayer {
   private dummy: SpeechSynthesisUtterance | null = null;
   private readonly onSpeakingChange: (speaking: boolean, isKana: boolean) => void;
 
-  constructor(onSpeakingChange: (speaking: boolean, isKana: boolean) => void) {
+  /** 話し始める前に、ほかの音が止まるのを待つ時間 */
+  private readonly quietMs: number;
+
+  constructor(onSpeakingChange: (speaking: boolean, isKana: boolean) => void, quietMs = 0) {
     this.onSpeakingChange = onSpeakingChange;
+    this.quietMs = quietMs;
     this.initVoiceList();
   }
 
@@ -157,19 +161,28 @@ export class VoicePlayer {
     this.waitingKana = null;
     const token = ++this.speechToken;
     this.clearTimers();
-    // 無音の発話だけなら止めない。タップの中でそのまま続けて話せるようにする
-    const wasBusy = this.isSpeaking || (!this.dummy && (synth.speaking || synth.pending));
+    // 無音の発話だけなら止めず、タップの中でそのまま続けて話す。
+    // ただし iPhone では、無音の発話も Web Audio と重なって固まるので止める
+    const wasBusy = this.isSpeaking || ((!this.dummy || this.quietMs > 0) && (synth.speaking || synth.pending));
     try {
       if (synth.paused) synth.resume();
       if (wasBusy) synth.cancel();
     } catch {
       // cancel 失敗でも次へ進む
     }
-    this.setSpeakingState(false, false);
+    if (wasBusy) this.dummy = null;
+    // ほかの音を止める端末では、続けて話すときに一瞬だけ再開させない
+    if (!this.quietMs) this.setSpeakingState(false, false);
     this.readingKana = isKana;
 
-    const wait = Math.max(isKana ? (request.delayMs ?? 0) : 0, wasBusy ? AFTER_CANCEL_MS : 0);
-    const start = () => this.sayPart(synth, parts, 0, isKana, token);
+    const wait = Math.max(request.delayMs ?? 0, wasBusy && !this.quietMs ? AFTER_CANCEL_MS : 0);
+    const say = () => this.sayPart(synth, parts, 0, isKana, token);
+    const start = () => {
+      if (!this.quietMs) return say();
+      // 先にほかの音を止めてもらい、静かになってから話す
+      this.setSpeakingState(true, isKana);
+      this.pendingTimer = window.setTimeout(say, this.quietMs);
+    };
     if (wait > 0) this.pendingTimer = window.setTimeout(start, wait);
     else start();
   }
@@ -254,8 +267,8 @@ export class VoicePlayer {
     this.clearTimers();
     this.current = null;
     this.readingKana = false;
-    this.setSpeakingState(false, false);
     const next = this.waitingKana ?? this.waitingLine;
+    if (!next || !this.quietMs) this.setSpeakingState(false, false);
     if (this.waitingKana) this.waitingKana = null;
     else this.waitingLine = null;
     if (next) this.speak(next);

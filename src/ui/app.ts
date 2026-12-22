@@ -39,7 +39,9 @@ const SKIP_GUARD_MS = 500;
 const REVEAL_MS = 2300;
 /** 読み終わった後の余韻。次のプレイを始められる（releasing の 700ms）より短くする */
 const TOAST_AFTER_VOICE_MS = 600;
-const ROW_VOICE_DELAY_MS = 700;
+const ROW_VOICE_DELAY_MS = 1300;
+/** お祝いの効果音が鳴り終わるまで。iPhone では話す間ほかの音が止まるので、重ねない */
+const FANFARE_MS = 1300;
 
 export const createApp: CreateApp = ({ root, engine, audio }) => {
   const shell = document.createElement('div');
@@ -785,7 +787,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
         break;
       case 'money_refilled':
         audio.playSe('refill');
-        audio.speak({ kind: 'line', id: 'refill' });
+        audio.speak({ kind: 'line', id: 'refill', delayMs: 500 });
         break;
       case 'arm_move_started':
         audio.playSe('arm_move');
@@ -821,7 +823,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
         break;
       case 'play_missed':
         audio.playSe('miss');
-        audio.speak({ kind: 'line', id: 'miss' });
+        audio.speak({ kind: 'line', id: 'miss', delayMs: 450 });
         toast.showMiss(event.isRescueNext);
         break;
       case 'fever_reach':
@@ -830,7 +832,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
           if (audio.isReadingKana()) return runLater(200, tellReach);
           if (engine.getState().scene !== 'play' || engine.getState().cutscene) return;
           audio.playSe('reach');
-          audio.speak({ kind: 'line', id: 'reach' });
+          audio.speak({ kind: 'line', id: 'reach', delayMs: 600 });
           toast.showReach();
         };
         runLater(REACH_DELAY_MS, tellReach);
@@ -859,19 +861,19 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
             break;
           case 'fever_intro':
             audio.playSe('fever_start');
-            audio.speak({ kind: 'line', id: 'fever_start' });
+            audio.speak({ kind: 'line', id: 'fever_start', delayMs: FANFARE_MS });
             break;
           case 'fever_result':
             audio.playSe('confetti');
-            audio.speak({ kind: 'line', id: 'fever_end' });
+            audio.speak({ kind: 'line', id: 'fever_end', delayMs: FANFARE_MS });
             break;
           case 'boss_unlock':
             audio.playSe('boss_unlock');
-            audio.speak({ kind: 'line', id: 'boss_unlock' });
+            audio.speak({ kind: 'line', id: 'boss_unlock', delayMs: FANFARE_MS });
             break;
           case 'ending':
             audio.playSe('confetti');
-            audio.speak({ kind: 'line', id: 'ending' });
+            audio.speak({ kind: 'line', id: 'ending', delayMs: FANFARE_MS });
             break;
         }
         break;

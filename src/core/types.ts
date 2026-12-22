@@ -315,7 +315,7 @@ export type VoiceRequest =
   /** delayMs: 効果音が鳴り終わるのを待ってから話し始める */
   /** interrupt: 読んでいる途中の文字を止めて、すぐこの文字に切り替える（ずかん用） */
   | { readonly kind: 'kana'; readonly id: KanaId; readonly delayMs?: number; readonly interrupt?: boolean }
-  | { readonly kind: 'line'; readonly id: VoiceLineId };
+  | { readonly kind: 'line'; readonly id: VoiceLineId; readonly delayMs?: number };
 
 /** どのメソッドも例外を投げない。音が出せない環境では黙って何もしない */
 export interface AudioService {
