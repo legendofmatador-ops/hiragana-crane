@@ -28,7 +28,7 @@ export type MachineTheme = 'standard' | 'boss' | 'fever';
 export interface KanaDef {
   readonly id: KanaId;
   readonly row: RowId;
-  /** 音声ファイル名に使うASCII名。例: し → 'shi'、を → 'wo' */
+  /** ASCIIの識別名。例: し → 'shi'、を → 'wo' */
   readonly romaji: string;
   /** 読み上げ用の文字。「は」「へ」を助詞読みされないようカタカナで持つ */
   readonly speech: string;
@@ -278,7 +278,7 @@ export type CreateApp = (deps: AppDeps) => UiCallbacks;
 
 // ───────── 音 ─────────
 
-export type BgmId = 'title' | 'play' | 'boss' | 'fever' | 'ending';
+export type BgmId = 'normal' | 'fever' | 'boss' | 'ending';
 
 export type SeId =
   | 'tap'
@@ -318,7 +318,7 @@ export type VoiceRequest =
 export interface AudioService {
   /** タップのハンドラ内から同期で呼ぶ。何度呼んでもよい */
   unlock(): void;
-  /** 同じ曲の再生中に呼ばれたら続行する。アンロック前なら解除後に鳴らす */
+  /** 前の曲からフェードで切り替える。同じ曲の再生中に呼ばれたら続行する。アンロック前なら解除後に鳴らす */
   playBgm(id: BgmId): void;
   stopBgm(): void;
   playSe(id: SeId): void;

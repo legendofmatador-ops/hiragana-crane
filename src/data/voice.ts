@@ -1,6 +1,6 @@
 import type { VoiceLineId } from '../core/types';
 
-/** 音声ファイルが無いときに読み上げる文。kana は speech を使う（kana.ts） */
+/** せりふの読み上げ文。文字の声は KanaDef.speech を使う（kana.ts） */
 export const VOICE_LINES: Readonly<Record<VoiceLineId, string>> = {
   title: 'ひらがな もこもこ クレーン！',
   get: 'やったあ！',
