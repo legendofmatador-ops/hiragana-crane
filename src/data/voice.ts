@@ -1,20 +1,23 @@
 import type { VoiceLineId } from '../core/types';
 
-/** せりふの読み上げ文。文字の声は KanaDef.speech を使う（kana.ts） */
+/** 声の利用条件で、ゲーム内のどこかに必ず出す */
+export const VOICE_CREDIT = 'VOICEVOX:ずんだもん';
+
+/** せりふの文。変えたら scripts/make-voice.mjs で声を作り直す */
 export const VOICE_LINES: Readonly<Record<VoiceLineId, string>> = {
-  title: 'ひらがな もこもこ クレーン！',
-  get: 'やったあ！',
-  miss: 'おしい！ もういっかい！',
-  reach: 'あと いっかい！',
-  fever_start: 'フィーバー！',
-  fever_end: 'いっぱい とれたね！',
-  row_complete: 'ぜんぶ そろったよ！ おめでとう！',
-  boss_unlock: 'わぎょうの ふういんが とけたよ！',
-  refill: 'おかわり どうぞ！',
-  ending: 'ひらがな ぜんぶ そろったね！ おめでとう！',
+  title: 'ひらがな、もこもこ、クレーンなのだ！',
+  get: 'やったのだ！',
+  miss: 'おしいのだ！もういっかい！',
+  reach: 'あと、いっかいなのだ！',
+  fever_start: 'フィーバーなのだ！',
+  fever_end: 'いっぱい、とれたのだ！',
+  row_complete: 'ぜんぶ、そろったのだ！おめでとうなのだ！',
+  boss_unlock: 'わぎょうの、ふういんが、とけたのだ！',
+  refill: 'おかわり、どうぞなのだ！',
+  ending: 'ひらがな、ぜんぶ、そろったのだ！おめでとうなのだ！',
 };
 
-/** 文字を覚える手がかりのことば。声では「ア、ア。あひるの、ア」と続ける */
+/** 文字を覚える手がかりのことば。声では「あ。あ。あひるの、あ」と続ける */
 export const KANA_WORDS: Readonly<Record<string, string>> = {
   あ: 'あひる', い: 'いちご', う: 'うさぎ', え: 'えんぴつ', お: 'おにぎり',
   か: 'かに', き: 'きりん', く: 'くま', け: 'けーき', こ: 'こあら',

@@ -8,7 +8,8 @@ const sources = files.filter(path => /\.(?:[cm]?[jt]sx?|html|css|svg|json|webman
 const read = (path: string) => readFileSync(path, 'utf8');
 
 it('音声ファイルを同梱しない', () => {
-  expect(files.filter(path => /\.(mp3|m4a|ogg|wav)$/i.test(path))).toEqual([]);
+  // 音声ファイルは、文字とせりふの声（src/audio/clips）だけ
+  expect(files.filter(path => /\.(mp3|m4a|ogg|wav)$/i.test(path) && !/audio\/clips\/[a-z_-]+\.m4a$/.test(path))).toEqual([]);
 });
 
 it('アセットの参照は相対パス', () => {

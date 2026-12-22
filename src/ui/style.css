@@ -1309,6 +1309,15 @@ body {
   88% { transform: translateY(0) rotate(-2deg) scale(1.05, 0.95); }
 }
 
+.voice-credit {
+  display: block;
+  margin-top: 10px;
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #6d3a60;
+}
+
 /* ───────── 台えらび ───────── */
 
 .section-heading {

@@ -12,7 +12,7 @@ import type {
 } from '../core/types';
 import { CONFIG } from '../data/config';
 import { BOSS_ROW, KANA, NORMAL_KANA, ROWS } from '../data/kana';
-import { KANA_WORDS } from '../data/voice';
+import { KANA_WORDS, VOICE_CREDIT } from '../data/voice';
 import { PlayControlsView } from './controls';
 import { CutsceneOverlayView } from './cutscenes';
 import { ConfirmDialogView, OrientationGuardView, PlayToastView } from './overlays';
@@ -39,9 +39,9 @@ const SKIP_GUARD_MS = 500;
 const REVEAL_MS = 2300;
 /** 読み終わった後の余韻。次のプレイを始められる（releasing の 700ms）より短くする */
 const TOAST_AFTER_VOICE_MS = 600;
-const ROW_VOICE_DELAY_MS = 1300;
-/** お祝いの効果音が鳴り終わるまで。iPhone では話す間ほかの音が止まるので、重ねない */
-const FANFARE_MS = 1300;
+const ROW_VOICE_DELAY_MS = 900;
+/** お祝いの効果音の山が過ぎてから話す */
+const FANFARE_MS = 700;
 
 export const createApp: CreateApp = ({ root, engine, audio }) => {
   const shell = document.createElement('div');
@@ -244,7 +244,10 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
 
     const footer = document.createElement('div');
     footer.className = 'title-actions';
-    footer.append(startBtn);
+    const credit = document.createElement('small');
+    credit.className = 'voice-credit';
+    credit.textContent = `こえ　${VOICE_CREDIT}`;
+    footer.append(startBtn, credit);
 
     el.append(topBar, hero, footer);
     sceneHost.replaceChildren(el);

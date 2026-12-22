@@ -7,24 +7,13 @@ import { VoicePlayer } from './voicePlayer';
 /** 効果音に埋もれず、スマホの小さなスピーカーでも聞こえる大きさ */
 const BGM_BASE_GAIN = 2.2;
 /** せりふの間 */
-const BGM_DUCK_GAIN = 0.45;
+const BGM_DUCK_GAIN = 0.8;
 /** 文字を読む間は、BGM も効果音もぐっと下げる */
-const BGM_KANA_GAIN = 0.16;
-const SE_KANA_GAIN = 0.2;
+const BGM_KANA_GAIN = 0.4;
+const SE_KANA_GAIN = 0.25;
+const VOICE_GAIN = 0.95;
 const SE_BASE_GAIN = 0.85;
 const EPS = 0.0001;
-
-/** BGM を下げきってから止めるまでの時間 */
-const PAUSE_FADE_MS = 40;
-
-/**
- * iPhone / iPad では、Web Audio が動いている間は読み上げが途中で固まる（実機で20回中16回）。
- * 話している間は Web Audio ごと止める必要がある。iPad は Mac と名乗るのでタッチの有無で見分ける。
- */
-const isAppleTouch = (): boolean =>
-  typeof navigator !== 'undefined' &&
-  (/iP(hone|ad|od)/.test(navigator.userAgent) ||
-    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
 
 type AudioContextCtor = typeof AudioContext;
 
@@ -78,8 +67,8 @@ function createSilentModeBypass(): () => void {
 }
 
 /**
- * Web Audio API + Web Speech API による本番オーディオ実装。
- * 音声ファイルは一切使わず、すべてのメソッドは例外を外に出さない。
+ * Web Audio API による本番オーディオ実装。
+ * BGM と効果音はその場で作り、声だけは同梱の音声ファイルを使う。すべてのメソッドは例外を外に出さない。
  */
 export const createAudio: CreateAudio = () => {
   let ctx: AudioContext | null = null;
@@ -87,6 +76,7 @@ export const createAudio: CreateAudio = () => {
   let masterGain: GainNode | null = null;
   let bgmDuckGain: GainNode | null = null;
   let seGain: GainNode | null = null;
+  let voiceGain: GainNode | null = null;
   let noiseBuffer: AudioBuffer | null = null;
 
   let isMuted = false;
@@ -136,11 +126,16 @@ export const createAudio: CreateAudio = () => {
       output.gain.setValueAtTime(0.88, audioCtx.currentTime);
       compressor.connect(output);
       output.connect(audioCtx.destination);
+      // 声は BGM や効果音と一緒に圧縮せず、いつも同じ大きさで聞かせる
+      const voiceBus = audioCtx.createGain();
+      voiceBus.gain.setValueAtTime(VOICE_GAIN, audioCtx.currentTime);
+      voiceBus.connect(audioCtx.destination);
 
       ctx = audioCtx;
       masterGain = master;
       bgmDuckGain = bgmBus;
       seGain = seBus;
+      voiceGain = voiceBus;
       noiseBuffer = createNoiseBuffer(audioCtx, 0.25);
       return audioCtx;
     } catch {
@@ -156,7 +151,7 @@ export const createAudio: CreateAudio = () => {
       const target = duck ? (isKana ? BGM_KANA_GAIN : BGM_DUCK_GAIN) : BGM_BASE_GAIN;
       bgmDuckGain.gain.cancelScheduledValues(now);
       bgmDuckGain.gain.setValueAtTime(Math.max(EPS, bgmDuckGain.gain.value), now);
-      bgmDuckGain.gain.linearRampToValueAtTime(target, now + (duck ? 0.035 : 0.32));
+      bgmDuckGain.gain.linearRampToValueAtTime(target, now + (duck ? 0.06 : 0.32));
       if (seGain) {
         seGain.gain.cancelScheduledValues(now);
         seGain.gain.setValueAtTime(Math.max(EPS, seGain.gain.value), now);
@@ -174,28 +169,12 @@ export const createAudio: CreateAudio = () => {
   });
 
   const sePlayer = new SePlayer();
-  const pausesForVoice = isAppleTouch();
-  let isPausedForVoice = false;
-  let pauseTimer: number | null = null;
-
-  /** 読み上げの間だけ Web Audio を止め、終わったら続きから鳴らす */
-  const pauseForVoice = (speaking: boolean): void => {
-    if (!pausesForVoice || isPausedForVoice === speaking) return;
-    isPausedForVoice = speaking;
-    if (pauseTimer !== null) window.clearTimeout(pauseTimer);
-    pauseTimer = null;
-    if (speaking) {
-      pauseTimer = window.setTimeout(() => {
-        pauseTimer = null;
-        void ctx?.suspend().catch(() => {});
-      }, PAUSE_FADE_MS);
-    } else if (!isSuspended) void ctx?.resume().catch(() => {});
-  };
-
-  const voicePlayer = new VoicePlayer((speaking, isKana) => {
-    applyDucking(speaking, isKana);
-    pauseForVoice(speaking);
-  }, pausesForVoice ? PAUSE_FADE_MS + 50 : 0);
+  const voicePlayer = new VoicePlayer({
+    getContext: () => ctx,
+    getVoiceBus: () => voiceGain,
+    onSpeakingChange: applyDucking,
+  });
+  voicePlayer.preload();
 
   const applyMasterMute = (muted: boolean): void => {
     if (!ctx || !masterGain) return;
@@ -217,7 +196,7 @@ export const createAudio: CreateAudio = () => {
   const startWatchdog = (): void => {
     if (watchdog !== null) return;
     watchdog = window.setInterval(() => {
-      if (!ctx || isSuspended || isPausedForVoice) return;
+      if (!ctx || isSuspended) return;
       if (ctx.state !== 'running') {
         stuckChecks = 0;
         void ctx.resume().then(() => {
@@ -242,14 +221,11 @@ export const createAudio: CreateAudio = () => {
   return {
     unlock(): void {
       try {
-        // 読み上げは Web Audio の成否と関係なく使えるので、先に単独で始める
-        voicePlayer.unlock();
         hasGesture = true;
         bypassSilentMode();
         const audioCtx = ensureGraph();
         if (!audioCtx) return;
         startWatchdog();
-        if (isPausedForVoice) return;
         if (audioCtx.state === 'running') {
           if (!isSuspended) bgmPlayer.onUnlocked();
         } else {
