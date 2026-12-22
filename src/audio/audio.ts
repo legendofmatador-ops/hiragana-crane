@@ -15,7 +15,7 @@ const SE_BASE_GAIN = 0.85;
 const EPS = 0.0001;
 
 /** BGM を下げきってから止めるまでの時間 */
-const PAUSE_FADE_MS = 160;
+const PAUSE_FADE_MS = 40;
 
 /**
  * iPhone / iPad では、Web Audio が動いている間は読み上げが途中で固まる（実機で20回中16回）。
@@ -156,11 +156,11 @@ export const createAudio: CreateAudio = () => {
       const target = duck ? (isKana ? BGM_KANA_GAIN : BGM_DUCK_GAIN) : BGM_BASE_GAIN;
       bgmDuckGain.gain.cancelScheduledValues(now);
       bgmDuckGain.gain.setValueAtTime(Math.max(EPS, bgmDuckGain.gain.value), now);
-      bgmDuckGain.gain.linearRampToValueAtTime(target, now + (duck ? 0.12 : 0.32));
+      bgmDuckGain.gain.linearRampToValueAtTime(target, now + (duck ? 0.035 : 0.32));
       if (seGain) {
         seGain.gain.cancelScheduledValues(now);
         seGain.gain.setValueAtTime(Math.max(EPS, seGain.gain.value), now);
-        seGain.gain.linearRampToValueAtTime(duck && isKana ? SE_KANA_GAIN : SE_BASE_GAIN, now + 0.12);
+        seGain.gain.linearRampToValueAtTime(duck && isKana ? SE_KANA_GAIN : SE_BASE_GAIN, now + 0.035);
       }
     } catch {
       // ignore
@@ -195,7 +195,7 @@ export const createAudio: CreateAudio = () => {
   const voicePlayer = new VoicePlayer((speaking, isKana) => {
     applyDucking(speaking, isKana);
     pauseForVoice(speaking);
-  }, pausesForVoice ? PAUSE_FADE_MS + 140 : 0);
+  }, pausesForVoice ? PAUSE_FADE_MS + 50 : 0);
 
   const applyMasterMute = (muted: boolean): void => {
     if (!ctx || !masterGain) return;

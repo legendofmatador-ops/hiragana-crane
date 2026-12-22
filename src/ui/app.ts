@@ -814,7 +814,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
         break;
       case 'plush_caught':
         audio.playSe('get');
-        audio.speak({ kind: 'kana', id: event.kanaId, delayMs: 450 });
+        audio.speak({ kind: 'kana', id: event.kanaId, delayMs: 250 });
         if (craneRenderer) {
           craneRenderer.emitSparkles(0.08, 0.2, 0.1, 16);
         }
@@ -823,7 +823,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
         break;
       case 'play_missed':
         audio.playSe('miss');
-        audio.speak({ kind: 'line', id: 'miss', delayMs: 450 });
+        audio.speak({ kind: 'line', id: 'miss', delayMs: 250 });
         toast.showMiss(event.isRescueNext);
         break;
       case 'fever_reach':
