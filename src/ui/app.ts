@@ -1,6 +1,7 @@
 import './style.css';
 import { createEndingParadeSvg, createTitleHeroSvg } from '../art/characters';
 import { CraneCanvasRenderer } from '../art/craneCanvas';
+import { getCraneStage, type CraneStage } from '../art3d/craneStage';
 import { createPlushSvg } from '../art/plush';
 import type {
   BgmId,
@@ -69,7 +70,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
   };
 
   let playControls: PlayControlsView | null = null;
-  let craneRenderer: CraneCanvasRenderer | null = null;
+  let craneRenderer: CraneStage | CraneCanvasRenderer | null = null;
   const toast = new PlayToastView();
 
   const confirmDialog = new ConfirmDialogView({
@@ -420,10 +421,16 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
     // クレーン筐体ステージ
     const stageWrap = document.createElement('div');
     stageWrap.className = 'crane-stage-wrap';
-    const canvas = document.createElement('canvas');
-    canvas.className = 'crane-canvas';
-    craneRenderer = new CraneCanvasRenderer(canvas);
-    stageWrap.append(canvas, toast.element);
+    const stage3d = getCraneStage();
+    if (stage3d) {
+      craneRenderer = stage3d;
+      stageWrap.append(stage3d.element, toast.element);
+    } else {
+      const canvas = document.createElement('canvas');
+      canvas.className = 'crane-canvas';
+      craneRenderer = new CraneCanvasRenderer(canvas);
+      stageWrap.append(canvas, toast.element);
+    }
 
     // 0円のときだけ出るおかわりオーバーレイバー
     const refillBar = document.createElement('div');

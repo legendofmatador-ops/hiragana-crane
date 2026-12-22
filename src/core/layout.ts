@@ -60,5 +60,10 @@ export function placePlushes(
   random: () => number,
 ): Spot[] {
   const isLine = control === 'hook';
-  return scatter(count, hitRadius * 2, isLine, random) ?? grid(count, isLine);
+  // 文字が重なって読めなくならないよう、広い間隔から順に試す
+  for (const room of [1.7, 1.4, 1.2, 1]) {
+    const spots = scatter(count, hitRadius * 2 * room, isLine, random);
+    if (spots) return spots;
+  }
+  return grid(count, isLine);
 }

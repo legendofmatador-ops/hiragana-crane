@@ -19,7 +19,8 @@ const ALLOWED_IMPORTS = {
   'src/data/': ['src/data/', 'src/core/types'],
   // 開発用ページだけは音の実装を直接つないでよい（本番ビルドには入らない）
   'src/ui/dev/': ['src/ui/', 'src/art/', 'src/audio/', 'src/data/', 'src/core/types'],
-  'src/ui/': ['src/ui/', 'src/art/', 'src/data/', 'src/core/types'],
+  'src/ui/': ['src/ui/', 'src/art/', 'src/art3d/', 'src/data/', 'src/core/types'],
+  'src/art3d/': ['src/art3d/', 'src/data/', 'src/core/types'],
   'src/art/': ['src/art/', 'src/data/', 'src/core/types'],
   'src/audio/': ['src/audio/', 'src/data/', 'src/core/types'],
 };

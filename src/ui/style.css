@@ -551,7 +551,8 @@ button {
 }
 
 .scene--play.theme-fever {
-  background: linear-gradient(180deg, #fff2bf 0%, #ffd9ec 55%, #d6f4ff 100%);
+  background: linear-gradient(180deg, #2a0f5e 0%, #6b1f8f 55%, #14306b 100%);
+  color: #fff3ff;
 }
 
 .play-hud-center {
@@ -653,6 +654,36 @@ button {
   min-height: 220px;
   width: 100%;
   display: flex;
+}
+
+.crane-stage-wrap:has(.crane-3d) {
+  container-type: size;
+  align-items: center;
+  justify-content: center;
+}
+
+.crane-3d {
+  position: relative;
+  width: min(100cqw, 80cqh);
+  height: 100%;
+  filter: drop-shadow(0 8px 14px rgba(70, 30, 70, 0.32));
+}
+
+.crane-3d__view,
+.crane-3d__frame {
+  position: absolute;
+  display: block;
+}
+
+.crane-3d__view {
+  border-radius: 14px;
+}
+
+.crane-3d__frame {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .crane-canvas {
@@ -870,7 +901,7 @@ button {
 .play-toast {
   position: absolute;
   left: 50%;
-  top: 14%;
+  bottom: 9%;
   transform: translateX(-50%);
   z-index: 12;
   pointer-events: none;

@@ -316,7 +316,8 @@ export class PlayControlsView {
         if (this.activeHookPointer !== e.pointerId) return;
         this.activeHookPointer = null;
         this.activeHookDir = 0;
-        btn.classList.remove('is-pressed');
+        this.btnHookLeft?.classList.remove('is-pressed');
+        this.btnHookRight?.classList.remove('is-pressed');
         this.deps.dispatch({ type: 'hook_move', direction: 0 });
       };
 
