@@ -85,6 +85,16 @@ export const CONFIG = {
     releasing: 700,
   },
 
+  arm: {
+    /** 抽選に外れたぬいぐるみを落とす位置（lifting の進み具合 0〜1） */
+    slipAt: 0.5,
+  },
+
+  placement: {
+    /** ランダム配置をやり直す回数。全部失敗したら等間隔に並べる */
+    attempts: 200,
+  },
+
   button: {
     /** 動き出してからこの時間は2回目の押下を無視する（連打ですぐ止まるのを防ぐ） */
     minMoveMs: 200,
