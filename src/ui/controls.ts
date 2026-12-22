@@ -55,6 +55,12 @@ export class PlayControlsView {
     window.addEventListener('blur', this.handleWindowBlur);
   }
 
+  /** 画面を離れるとき。window に残った参照を外す */
+  dispose(): void {
+    this.releaseAllDirectional();
+    window.removeEventListener('blur', this.handleWindowBlur);
+  }
+
   /** レバー・フックの押しっぱなしを強制解除し、必ず 0 を送る */
   releaseAllDirectional(): void {
     this.releaseHeldButton();

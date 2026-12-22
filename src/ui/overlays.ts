@@ -117,8 +117,8 @@ export class PlayToastView {
     this.element.setAttribute('aria-live', 'polite');
   }
 
-  showCaught(kanaId: KanaId, isNew: boolean): void {
-    this.timerMs = 900;
+  showCaught(kanaId: KanaId, isNew: boolean, holdMs: number): void {
+    this.timerMs = holdMs;
     this.caughtAt = performance.now();
     this.element.className = 'play-toast play-toast--caught';
     this.element.innerHTML = `
@@ -153,6 +153,11 @@ export class PlayToastView {
         <span class="play-toast-main">あと 1かい で ふぃーばー！</span>
       </div>
     `;
+  }
+
+  /** 残りの表示時間を縮める */
+  shortenTo(ms: number): void {
+    this.timerMs = Math.min(this.timerMs, ms);
   }
 
   /** 「とれたよ」を出してからの時間。出していなければ null */

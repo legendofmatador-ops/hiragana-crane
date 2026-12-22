@@ -40,15 +40,18 @@ document.addEventListener('visibilitychange', () => {
 
 /** 読み上げの終わりが端末から届かなくても、ここで先へ進める */
 const MAX_READING_MS = 9000;
-let readingMs = 0;
+let readingSince: number | null = null;
 let previous = performance.now();
 function frame(now: number): void {
   const deltaMs = Math.min(Math.max(now - previous, 0), CONFIG.loop.maxDeltaMs);
   previous = now;
   // 取れた文字を読み終わるまで進行を待たせる（フィーバーの残り時間も減らない）
   const isReading = engine.getState().machine?.phase === 'releasing' && audio.isReadingKana();
-  readingMs = isReading ? readingMs + deltaMs : 0;
-  if (!isReading || readingMs > MAX_READING_MS) engine.tick(deltaMs);
+  if (!isReading) readingSince = null;
+  else readingSince ??= now;
+  const isStuck = readingSince !== null && now - readingSince > MAX_READING_MS;
+  if (isStuck) audio.stopVoice();
+  if (!isReading || isStuck) engine.tick(deltaMs);
   app.onFrame(engine.getState(), deltaMs);
   requestAnimationFrame(frame);
 }

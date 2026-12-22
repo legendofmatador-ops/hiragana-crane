@@ -45,12 +45,13 @@ export function advance(machine: Machine, ms: number): void {
   if (phase === 'moving_right') machine.x = clamp01(machine.x + move);
   else if (phase === 'moving_up') machine.z = clamp01(machine.z + move);
   else if (phase === 'aiming') {
-    // 傾きの大きさに関わらず同じ速さにする。向きだけを使う
-    const length = Math.hypot(machine.input.x, machine.input.y) || 1;
-    machine.x = clamp01(machine.x + (machine.input.x / length) * move);
-    if (machine.control !== 'hook') {
-      machine.z = clamp01(machine.z + (machine.input.y / length) * move);
-    }
+    // 傾きの大きさに関わらず同じ速さにする。向きだけを使い、端で進めない向きは除く
+    const isStopped = (at: number, push: number) => (push < 0 && at <= 0) || (push > 0 && at >= 1);
+    const x = isStopped(machine.x, machine.input.x) ? 0 : machine.input.x;
+    const z = machine.control === 'hook' || isStopped(machine.z, machine.input.y) ? 0 : machine.input.y;
+    const length = Math.hypot(x, z) || 1;
+    machine.x = clamp01(machine.x + (x / length) * move);
+    machine.z = clamp01(machine.z + (z / length) * move);
   } else if (isTimed(phase)) {
     const t = clamp01(machine.elapsed / duration(machine, phase));
     const hasClaw = machine.control !== 'hook';

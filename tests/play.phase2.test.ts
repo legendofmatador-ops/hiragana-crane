@@ -126,3 +126,13 @@ it('通知中の入力は全員への通知後に順番に処理', () => {
   g.send({ type: 'back_to_select' });
   expect(seen).toEqual([false,true,false,false]);
 });
+
+it('レバーを斜めに倒したまま端に沿っても、少しだけ倒しても、同じ速さで動く', () => {
+  for (const [x, y] of [[1, -1], [0.3, 0]] as const) {
+    const g = game();
+    g.select('na');
+    g.lever(x, y);
+    g.advance(400);
+    expect(g.machine().arm.position.x).toBeCloseTo(C.machines.standard.moveSpeed * 0.4);
+  }
+});

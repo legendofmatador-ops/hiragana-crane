@@ -209,13 +209,12 @@ export const createAudio: CreateAudio = () => {
   return {
     unlock(): void {
       try {
+        // 読み上げは Web Audio の成否と関係なく使えるので、先に単独で始める
+        voicePlayer.unlock();
         hasGesture = true;
         bypassSilentMode();
         const audioCtx = ensureGraph();
-        if (!audioCtx) {
-          voicePlayer.unlock();
-          return;
-        }
+        if (!audioCtx) return;
         startWatchdog();
         if (audioCtx.state === 'running') {
           if (!isSuspended) bgmPlayer.onUnlocked();
@@ -225,7 +224,6 @@ export const createAudio: CreateAudio = () => {
             if (!isSuspended) bgmPlayer.onUnlocked();
           }).catch(() => {});
         }
-        voicePlayer.unlock();
       } catch {
         // 音が出せない環境では黙って何もしない
       }

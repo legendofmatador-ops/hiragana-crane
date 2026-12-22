@@ -9,7 +9,7 @@ const KANA_SPEECH_MAP: ReadonlyMap<KanaId, string> = new Map(
 /** 部分と部分の間。続けて言うと1文字の音が埋もれる */
 const PART_GAP_MS = 320;
 /** この時間たっても話し始めなければ、声の出ない環境とみなす */
-const START_LIMIT_MS = 2000;
+const START_LIMIT_MS = 2500;
 /** cancel() の直後に話すと、iPhone では無視されることがあるので間を置く */
 const AFTER_CANCEL_MS = 260;
 
@@ -41,7 +41,10 @@ export class VoicePlayer {
   private readingKana = false;
   /** 話している間は参照を持ち続ける。手放すと、終わりの通知が来なくなるブラウザがある */
   private current: SpeechSynthesisUtterance | null = null;
-  private jaVoice: SpeechSynthesisVoice | null = null;
+  private jaVoices: SpeechSynthesisVoice[] = [];
+  private hasVoiceList = false;
+  /** 鳴り終わっていない無音の発話 */
+  private dummy: SpeechSynthesisUtterance | null = null;
   private readonly onSpeakingChange: (speaking: boolean, isKana: boolean) => void;
 
   constructor(onSpeakingChange: (speaking: boolean, isKana: boolean) => void) {
@@ -59,45 +62,65 @@ export class VoicePlayer {
   }
 
   private initVoiceList(): void {
-    const synth = this.getSynth();
-    if (!synth) return;
-    const pickVoice = () => {
-      try {
-        const voices = synth.getVoices();
-        if (!voices.length) return;
-        const jaVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('ja'));
-        // Kyoko / O-Ren / Google 日本語 など自然な日本語音声を優先
-        this.jaVoice =
-          jaVoices.find((v) => /kyoko|haruka|nanami|o-ren|google/i.test(v.name)) ??
-          jaVoices[0] ??
-          null;
-      } catch {
-        this.jaVoice = null;
-      }
-    };
-    pickVoice();
+    this.refreshVoices();
     try {
-      synth.addEventListener?.('voiceschanged', pickVoice);
+      this.getSynth()?.addEventListener?.('voiceschanged', () => this.refreshVoices());
     } catch {
       // Safari の一部環境向けフォールバック
     }
   }
 
-  /** タップ処理内で同期呼び出しする（iOS Safari 向けの無音発話アンロック） */
+  /** 端末の中だけで動く日本語の声を、自然なものから順に並べる。文を外部へ送る声は使わない */
+  private refreshVoices(): void {
+    try {
+      const voices = this.getSynth()?.getVoices() ?? [];
+      this.hasVoiceList = voices.length > 0;
+      const isNatural = (v: SpeechSynthesisVoice) => /kyoko|haruka|nanami|o-ren/i.test(v.name);
+      this.jaVoices = voices
+        .filter((v) => v.localService && v.lang.toLowerCase().startsWith('ja'))
+        .sort((x, y) => Number(isNatural(y)) - Number(isNatural(x)));
+    } catch {
+      this.jaVoices = [];
+    }
+  }
+
+  /**
+   * 使う声。undefined なら話さない。
+   * null は「端末の標準の声に任せる」。一覧が空のことがある Safari だけに許す（標準の声は端末内で動く）。
+   */
+  private chooseVoice(isRetry: boolean): SpeechSynthesisVoice | null | undefined {
+    if (!this.jaVoices.length) this.refreshVoices();
+    const voice = (isRetry ? this.jaVoices[1] : undefined) ?? this.jaVoices[0];
+    if (voice) return voice;
+    const agent = navigator.userAgent;
+    const isSafari = /iP(hone|ad|od)|Macintosh/.test(agent) && !/Chrome|Firefox/.test(agent);
+    return isSafari && !this.hasVoiceList ? null : undefined;
+  }
+
+  /** タップ処理内で同期呼び出しする（iOS Safari 向けの無音発話アンロック）。声が出たと分かるまで、タップのたびに試す */
   unlock(): void {
-    if (this.unlocked) return;
+    if (this.unlocked || this.muted || this.suspended || this.isSpeaking || this.readingKana) return;
     const synth = this.getSynth();
     if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return;
-    this.unlocked = true;
     try {
+      if (synth.speaking || synth.pending) return;
+      const voice = this.chooseVoice(false);
+      if (voice === undefined) return;
       const dummy = new SpeechSynthesisUtterance(' ');
       dummy.lang = 'ja-JP';
       dummy.volume = 0;
       dummy.rate = 2;
-      if (this.jaVoice) dummy.voice = this.jaVoice;
+      if (voice) dummy.voice = voice;
+      dummy.onstart = () => {
+        this.unlocked = true;
+      };
+      dummy.onend = dummy.onerror = () => {
+        if (this.dummy === dummy) this.dummy = null;
+      };
+      this.dummy = dummy;
       synth.speak(dummy);
     } catch {
-      // 環境が非対応なら黙って継続
+      this.dummy = null;
     }
   }
 
@@ -134,7 +157,8 @@ export class VoicePlayer {
     this.waitingKana = null;
     const token = ++this.speechToken;
     this.clearTimers();
-    const wasBusy = this.isSpeaking || synth.speaking || synth.pending;
+    // 無音の発話だけなら止めない。タップの中でそのまま続けて話せるようにする
+    const wasBusy = this.isSpeaking || (!this.dummy && (synth.speaking || synth.pending));
     try {
       if (synth.paused) synth.resume();
       if (wasBusy) synth.cancel();
@@ -158,7 +182,32 @@ export class VoicePlayer {
       this.finishSpeech();
       return;
     }
+    const voice = this.chooseVoice(isRetry);
+    if (voice === undefined) {
+      this.finishSpeech();
+      return;
+    }
     let isDone = false;
+    let hasStarted = false;
+    /** 話し始められなかった。1度だけ言い直し、それでもだめなら声の出ない環境としてあきらめる */
+    const retry = () => {
+      if (isDone || token !== this.speechToken) return;
+      isDone = true;
+      this.clearWatchdog();
+      this.dummy = null;
+      try {
+        synth.cancel();
+      } catch {
+        // ignore
+      }
+      if (isRetry) this.finishSpeech();
+      else {
+        this.pendingTimer = window.setTimeout(
+          () => this.sayPart(synth, parts, index, isKana, token, true),
+          AFTER_CANCEL_MS,
+        );
+      }
+    };
     const next = () => {
       if (isDone || token !== this.speechToken) return;
       isDone = true;
@@ -176,37 +225,23 @@ export class VoicePlayer {
       const utt = new SpeechSynthesisUtterance(text);
       this.current = utt;
       utt.lang = 'ja-JP';
-      if (this.jaVoice) utt.voice = this.jaVoice;
+      if (voice) utt.voice = voice;
       // 文字は、高すぎると子音が聞き取りにくいので、自然な高さでゆっくり
       utt.pitch = isKana ? 1.12 : 1.25;
       utt.rate = isKana ? 0.75 : 0.95;
       utt.volume = 1;
       utt.onstart = () => {
         if (this.current !== utt || isDone || token !== this.speechToken) return;
+        hasStarted = true;
+        this.unlocked = true;
         // 話し始めたら十分に待つ。onend が来ない端末でだけ、この時間で次へ進む
         this.clearWatchdog();
         this.watchdogTimer = window.setTimeout(next, 2500 + text.length * 500);
       };
       utt.onend = next;
-      utt.onerror = next;
+      utt.onerror = () => (hasStarted ? next() : retry());
       this.setSpeakingState(true, isKana);
-      this.watchdogTimer = window.setTimeout(() => {
-        if (isDone || token !== this.speechToken) return;
-        isDone = true;
-        try {
-          synth.cancel();
-        } catch {
-          // ignore
-        }
-        // 1度だけ言い直す。それでも始まらなければ、声の出ない環境としてあきらめる
-        if (isRetry) this.finishSpeech();
-        else {
-          this.pendingTimer = window.setTimeout(
-            () => this.sayPart(synth, parts, index, isKana, token, true),
-            AFTER_CANCEL_MS,
-          );
-        }
-      }, START_LIMIT_MS);
+      this.watchdogTimer = window.setTimeout(retry, START_LIMIT_MS);
       synth.speak(utt);
     } catch {
       this.finishSpeech();

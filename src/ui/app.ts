@@ -35,6 +35,10 @@ function formatYen(amount: number): string {
 
 const REACH_DELAY_MS = 1200;
 const SKIP_GUARD_MS = 500;
+/** 落ちてから大写しが消えるまで（声が無いとき） */
+const REVEAL_MS = 2300;
+/** 読み終わった後の余韻。次のプレイを始められる（releasing の 700ms）より短くする */
+const TOAST_AFTER_VOICE_MS = 600;
 const ROW_VOICE_DELAY_MS = 700;
 
 export const createApp: CreateApp = ({ root, engine, audio }) => {
@@ -90,15 +94,31 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
     engine.getState().cutscene !== null;
 
   // 文字が取れたときの表示と読み上げは、画面を1回押すと終わる。取れた瞬間の連打では飛ばさない
+  let isClickSwallowed = false;
   shell.addEventListener(
     'pointerdown',
     (e) => {
+      isClickSwallowed = false;
       const shownMs = toast.caughtForMs();
       if (shownMs === null || shownMs < SKIP_GUARD_MS || engine.getState().scene !== 'play' || isInputBlocked()) return;
       if (e.target instanceof Element && e.target.closest('.hud-btn--mute')) return;
+      // 飛ばすために押した指で、次のプレイの支払いや「もどる」が動かないようにする
+      e.preventDefault();
+      e.stopPropagation();
+      isClickSwallowed = true;
       audio.stopVoice();
       toast.clear();
       if (craneRenderer && 'skipReveal' in craneRenderer) craneRenderer.skipReveal();
+    },
+    { capture: true },
+  );
+  shell.addEventListener(
+    'click',
+    (e) => {
+      if (!isClickSwallowed) return;
+      isClickSwallowed = false;
+      e.preventDefault();
+      e.stopPropagation();
     },
     { capture: true },
   );
@@ -123,6 +143,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
     machineTitle: HTMLElement;
   } | null = null;
   let muteButtons: HTMLButtonElement[] = [];
+  let wasReading = false;
 
   /** 少し待ってから出す演出。直前の文字の読み上げにかぶせないために使う */
   let delayed: { waitMs: number; run: () => void }[] = [];
@@ -539,7 +560,10 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
 
     const canAfford = inFever || state.money >= CONFIG.economy.playCost;
     playControls.update(machine, canAfford);
-    if (!audio.isReadingKana()) toast.tick(deltaMs);
+    const isReading = audio.isReadingKana();
+    if (wasReading && !isReading && toast.caughtForMs() !== null) toast.shortenTo(TOAST_AFTER_VOICE_MS);
+    wasReading = isReading;
+    if (!isReading) toast.tick(deltaMs);
     craneRenderer.render(machine, deltaMs, inFever);
   };
 
@@ -618,7 +642,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
           tile.classList.add('is-pop');
           if (caught) {
             audio.playSe('tap');
-            audio.speak({ kind: 'kana', id: kanaId as KanaId, delayMs: 200, interrupt: true });
+            audio.speak({ kind: 'kana', id: kanaId as KanaId, interrupt: true });
           } else {
             audio.playSe('arm_stop');
           }
@@ -709,7 +733,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
     syncBgm(state);
 
     if (state.scene !== renderedScene) {
-      playControls?.releaseAllDirectional();
+      playControls?.dispose();
       playHudRefs = null;
       craneRenderer = null;
       playControls = null;
@@ -792,7 +816,8 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
         if (craneRenderer) {
           craneRenderer.emitSparkles(0.08, 0.2, 0.1, 16);
         }
-        toast.showCaught(event.kanaId, event.isNew);
+        // 大写し（フィーバー中は無し）が出ている間ずっと残し、いつ押しても飛ばせるようにする
+        toast.showCaught(event.kanaId, event.isNew, event.inFever ? TOAST_AFTER_VOICE_MS : REVEAL_MS);
         break;
       case 'play_missed':
         audio.playSe('miss');
