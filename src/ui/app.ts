@@ -44,6 +44,9 @@ function controlLabel(control: RowDef['control']): string {
   }
 }
 
+const REACH_DELAY_MS = 1200;
+const ROW_VOICE_DELAY_MS = 700;
+
 export const createApp: CreateApp = ({ root, engine, audio }) => {
   const shell = document.createElement('div');
   shell.className = 'app-shell';
@@ -117,8 +120,22 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
   } | null = null;
   let muteButtons: HTMLButtonElement[] = [];
 
+  /** 少し待ってから出す演出。直前の文字の読み上げにかぶせないために使う */
+  let delayed: { waitMs: number; run: () => void }[] = [];
+  const runLater = (waitMs: number, run: () => void) => {
+    delayed.push({ waitMs, run });
+  };
+  const tickDelayed = (deltaMs: number) => {
+    for (const item of delayed) item.waitMs -= deltaMs;
+    const ready = delayed.filter((item) => item.waitMs <= 0);
+    delayed = delayed.filter((item) => item.waitMs > 0);
+    for (const item of ready) item.run();
+  };
+
   const updateMuteButtons = (muted: boolean) => {
     for (const btn of muteButtons) {
+      // 毎フレーム作り直すと、押している途中の要素が消えてタップが効かなくなる
+      if (btn.getAttribute('aria-pressed') === String(muted)) continue;
       btn.setAttribute('aria-pressed', String(muted));
       btn.classList.toggle('is-muted', muted);
       btn.innerHTML = muted
@@ -481,7 +498,10 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
       playHudRefs.feverCaught.textContent = `★ ${state.fever.caught.length}こ`;
     } else {
       playHudRefs.moneyBadge.classList.remove('is-hidden');
-      playHudRefs.moneyBadge.innerHTML = `<span class="coin-dot" aria-hidden="true"></span>${formatYen(state.money)}`;
+      const money = formatYen(state.money);
+      if (playHudRefs.moneyBadge.textContent !== money) {
+        playHudRefs.moneyBadge.innerHTML = `<span class="coin-dot" aria-hidden="true"></span>${money}`;
+      }
       playHudRefs.feverHud.classList.add('is-hidden');
 
       // 43文字そろった後はフィーバーが起きないので連続ランプは非表示
@@ -770,9 +790,13 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
         toast.showMiss(event.isRescueNext);
         break;
       case 'fever_reach':
-        audio.playSe('reach');
-        audio.speak({ kind: 'line', id: 'reach' });
-        toast.showReach();
+        // 「とれたよ」の表示と文字の読み上げが終わってから知らせる
+        runLater(REACH_DELAY_MS, () => {
+          if (engine.getState().scene !== 'play' || engine.getState().cutscene) return;
+          audio.playSe('reach');
+          audio.speak({ kind: 'line', id: 'reach' });
+          toast.showReach();
+        });
         break;
       case 'fever_started':
         audio.playSe('fever_start');
@@ -791,7 +815,10 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
           case 'row_complete':
             audio.playSe('row_complete');
             audio.playSe('confetti');
-            audio.speak({ kind: 'line', id: 'row_complete' });
+            runLater(ROW_VOICE_DELAY_MS, () => {
+              if (engine.getState().cutscene?.kind !== 'row_complete') return;
+              audio.speak({ kind: 'line', id: 'row_complete' });
+            });
             break;
           case 'fever_intro':
             audio.playSe('fever_start');
@@ -812,6 +839,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
         }
         break;
       case 'game_reset':
+        delayed = [];
         toast.clear();
         confirmDialog.close();
         break;
@@ -829,6 +857,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
   return {
     onFrame: (state, deltaMs) => {
       renderState(state, deltaMs);
+      if (!state.isPaused) tickDelayed(deltaMs);
     },
     onEvent: handleEvent,
   };

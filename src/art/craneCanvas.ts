@@ -506,13 +506,19 @@ export class CraneCanvasRenderer {
     ctx.restore();
   }
 
+  /** フック式は横1列に並んで間隔が狭いので、重なって文字が隠れないよう小さめにする */
+  private plushRadius(machine: MachineState): number {
+    const radius = Math.max(20, Math.min(34, this.width * 0.088));
+    return machine.control === 'hook' ? radius * 0.72 : radius;
+  }
+
   private drawFloorPlush(
     ctx: CanvasRenderingContext2D,
     plush: PlushState,
     machine: MachineState,
   ): void {
     const pos = this.project(plush.x + plush.sway, 0, plush.z);
-    const baseRadius = Math.max(20, Math.min(34, this.width * 0.088));
+    const baseRadius = this.plushRadius(machine);
     const radius = baseRadius * pos.scale;
     const bob =
       this.reducedMotion || machine.theme !== 'fever'
@@ -572,7 +578,7 @@ export class CraneCanvasRenderer {
 
     // つかんでいるぬいぐるみ（爪の内側に描く。releasing 中は取り出し口へふんわり落ちる）
     if (heldPlush) {
-      const baseRadius = Math.max(20, Math.min(34, this.width * 0.088));
+      const baseRadius = this.plushRadius(machine);
       const radius = baseRadius * scale;
       const sway = this.reducedMotion ? 0 : Math.sin(this.timeSec * 6) * 0.08;
       const baseOffsetY = machine.control === 'hook' ? radius * 1.15 : radius * 0.62;

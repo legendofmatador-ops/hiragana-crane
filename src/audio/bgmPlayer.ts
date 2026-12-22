@@ -273,10 +273,7 @@ export class BgmPlayer {
     if (this.desiredId && (!this.current || this.current.id !== this.desiredId)) {
       this.tryStartDesired();
     } else if (this.current) {
-      const ctx = this.getContext();
-      if (ctx) {
-        this.current.nextStepTime = ctx.currentTime + 0.04;
-      }
+      // タップのたびに呼ばれる。予約時刻に触ると拍がずれるので、時計の停止だけを防ぐ
       this.ensureScheduler();
     }
   }

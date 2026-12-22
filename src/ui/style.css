@@ -1453,3 +1453,10 @@ button {
     display: none;
   }
 }
+
+/* ───────── 日本語の折り返し（分かち書きの空白でだけ改行する） ───────── */
+
+.app-shell {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}

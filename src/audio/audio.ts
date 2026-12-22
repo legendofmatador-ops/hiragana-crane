@@ -117,12 +117,13 @@ export const createAudio: CreateAudio = () => {
         voicePlayer.unlock();
         const audioCtx = ensureGraph();
         if (!audioCtx) return;
-        if (audioCtx.state === 'suspended') {
+        if (audioCtx.state === 'running') {
+          if (!isSuspended) bgmPlayer.onUnlocked();
+        } else {
+          // suspended のほか、電話などで止まった iOS の interrupted からも復帰させる
           void audioCtx.resume().then(() => {
             if (!isSuspended) bgmPlayer.onUnlocked();
           }).catch(() => {});
-        } else if (audioCtx.state === 'running' && !isSuspended) {
-          bgmPlayer.onUnlocked();
         }
       } catch {
         // 音が出せない環境では黙って何もしない
@@ -203,13 +204,15 @@ export const createAudio: CreateAudio = () => {
         isSuspended = false;
         voicePlayer.setSuspended(false);
         if (!ctx) return;
-        if (ctx.state === 'suspended') {
-          void ctx.resume().then(() => {
-            if (!isSuspended) bgmPlayer.onResume();
-          }).catch(() => {});
-        } else if (ctx.state === 'running') {
+        if (ctx.state === 'running') {
           bgmPlayer.onResume();
+          return;
         }
+        // 自動で戻れない端末でも、次のタップの unlock() から再開できるようにしておく
+        bgmPlayer.onResume();
+        void ctx.resume().then(() => {
+          if (!isSuspended) bgmPlayer.onUnlocked();
+        }).catch(() => {});
       } catch {
         // ignore
       }
