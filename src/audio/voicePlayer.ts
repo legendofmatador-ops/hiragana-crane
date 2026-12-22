@@ -1,10 +1,18 @@
 import type { KanaId, VoiceRequest } from '../core/types';
 import { KANA } from '../data/kana';
-import { VOICE_LINES } from '../data/voice';
+import { KANA_WORDS, VOICE_LINES } from '../data/voice';
 
 const KANA_SPEECH_MAP: ReadonlyMap<KanaId, string> = new Map(
   KANA.map((k) => [k.id, k.speech]),
 );
+
+/** 1文字だけだと一瞬で聞き取れないので、くり返してから、ことばの例を付ける */
+function kanaSpeech(id: KanaId, brief: boolean): string {
+  const sound = KANA_SPEECH_MAP.get(id) ?? '';
+  const word = KANA_WORDS[id];
+  if (!sound) return '';
+  return brief || !word ? `${sound}、${sound}！` : `${sound}、${sound}。　${word}の、${sound}！`;
+}
 
 /**
  * Web Speech API によるひらがな・せりふの読み上げ。
@@ -19,6 +27,9 @@ export class VoicePlayer {
   private isSpeaking = false;
   private pendingTimer: number | null = null;
   private watchdogTimer: number | null = null;
+  /** 文字の声の途中に来たせりふ。言い終わったら話す（最後の1つだけ） */
+  private waitingLine: VoiceRequest | null = null;
+  private speakingKana = false;
   private jaVoice: SpeechSynthesisVoice | null = null;
   private readonly onSpeakingChange: (speaking: boolean) => void;
 
@@ -96,9 +107,16 @@ export class VoicePlayer {
 
     const text =
       request.kind === 'kana'
-        ? KANA_SPEECH_MAP.get(request.id) ?? ''
+        ? kanaSpeech(request.id, request.brief ?? false)
         : VOICE_LINES[request.id] ?? '';
     if (!text) return;
+
+    if (request.kind === 'line' && this.speakingKana && this.isSpeaking) {
+      this.waitingLine = request;
+      return;
+    }
+    this.waitingLine = null;
+    this.speakingKana = request.kind === 'kana';
 
     // 進行中の発話・タイマーを無効化（古い通知で新しい発話状態を壊さない）
     const token = ++this.speechToken;
@@ -121,13 +139,14 @@ export class VoicePlayer {
         if (this.jaVoice) utt.voice = this.jaVoice;
         // 4〜6歳向けの明るく聞き取りやすい高めの声
         utt.pitch = request.kind === 'kana' ? 1.38 : 1.34;
-        utt.rate = request.kind === 'kana' ? 0.94 : 1.02;
+        utt.rate = request.kind === 'kana' ? 0.82 : 1.0;
         utt.volume = 1.0;
 
         const finish = () => {
           if (token !== this.speechToken) return;
           this.clearWatchdog();
           this.setSpeakingState(false);
+          this.speakWaitingLine();
         };
 
         utt.onstart = () => {
@@ -139,7 +158,7 @@ export class VoicePlayer {
 
         this.setSpeakingState(true);
         // Safari/Chrome で onend が来ない詰まりを防ぐ安全タイマー
-        const watchdogMs = Math.max(2400, text.length * 360 + 1200);
+        const watchdogMs = Math.max(2400, text.length * 320 + 1200);
         this.watchdogTimer = window.setTimeout(() => {
           if (token !== this.speechToken) return;
           try {
@@ -148,6 +167,7 @@ export class VoicePlayer {
             // ignore
           }
           this.setSpeakingState(false);
+          this.speakWaitingLine();
         }, watchdogMs);
 
         synth.speak(utt);
@@ -169,7 +189,16 @@ export class VoicePlayer {
     }
   }
 
+  private speakWaitingLine(): void {
+    const line = this.waitingLine;
+    this.speakingKana = false;
+    this.waitingLine = null;
+    if (line) this.speak(line);
+  }
+
   stop(): void {
+    this.waitingLine = null;
+    this.speakingKana = false;
     this.speechToken++;
     this.clearTimers();
     this.setSpeakingState(false);

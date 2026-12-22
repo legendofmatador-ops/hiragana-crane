@@ -51,12 +51,11 @@ export const CONFIG = {
     refillAmount: 1000,
   },
 
+  /** アームの速さは全台共通（STANDARD のまま）。台ごとに変えると遊んでいて混乱する */
   machines: {
     standard: STANDARD,
     boss: {
       ...STANDARD,
-      moveSpeed: 0.42,
-      cycleScale: 0.9,
       hitRadius: 0.09,
       grazeRadius: 0.13,
       hitRate: 0.7,
@@ -66,8 +65,6 @@ export const CONFIG = {
     },
     fever: {
       ...STANDARD,
-      moveSpeed: 0.75,
-      cycleScale: 0.45,
       hitRadius: 0.16,
       grazeRadius: 0.24,
       hitRate: 1,

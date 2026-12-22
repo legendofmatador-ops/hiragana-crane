@@ -114,6 +114,9 @@ class TrackInstance implements SynthTracker {
       this.nextStepTime = ctx.currentTime + 0.04;
     }
 
+    // 時計が巻き戻った場合（出力先の切り替えなど）、追いつくまで無音になるのを防ぐ
+    if (this.nextStepTime > horizon + 1) this.nextStepTime = ctx.currentTime + 0.04;
+
     let safety = 0;
     while (this.nextStepTime < horizon && safety < 32) {
       safety++;

@@ -1,19 +1,18 @@
 import './style.css';
-import { createEndingParadeSvg, createTitleHeroSvg } from '../art/characters';
+import { cabinetHtml, endingPicture, plushImage } from '../art/pictures';
 import { CraneCanvasRenderer } from '../art/craneCanvas';
 import { getCraneStage, type CraneStage } from '../art3d/craneStage';
-import { createPlushSvg } from '../art/plush';
 import type {
   BgmId,
   CreateApp,
   GameEvent,
   GameState,
   KanaId,
-  RowDef,
   SceneId,
 } from '../core/types';
 import { CONFIG } from '../data/config';
 import { BOSS_ROW, KANA, NORMAL_KANA, ROWS } from '../data/kana';
+import { KANA_WORDS } from '../data/voice';
 import { PlayControlsView } from './controls';
 import { CutsceneOverlayView } from './cutscenes';
 import { ConfirmDialogView, OrientationGuardView, PlayToastView } from './overlays';
@@ -32,17 +31,6 @@ function countNormalCollected(counts: GameState['counts']): number {
 
 function formatYen(amount: number): string {
   return `${amount.toLocaleString('ja-JP')}えん`;
-}
-
-function controlLabel(control: RowDef['control']): string {
-  switch (control) {
-    case 'button':
-      return 'ぼたん';
-    case 'lever':
-      return 'ればー';
-    case 'hook':
-      return 'ふっく';
-  }
 }
 
 const REACH_DELAY_MS = 1200;
@@ -188,19 +176,22 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
 
     const hero = document.createElement('div');
     hero.className = 'title-hero';
-    hero.innerHTML = `
-      <div class="title-logo-pill">
+    const logo = (['も', 'こ', 'も', 'こ'] as const).map((k, i) => plushImage(k, `logo-plush logo-plush--${i}`)).join('');
+    const pile = (['お', 'け', 'う', 'あ', 'り', 'ね', 'の', 'ふ', 'ゆ', 'き', 'む'] as const).map((k) => plushImage(k)).join('');
+    hero.innerHTML = cabinetHtml(
+      'standard',
+      `
+        <span class="title-bulbs" aria-hidden="true"></span>
         <span class="title-sub">46もじ あつめよう！</span>
-        <h1 class="title-heading">ひらがな<br />もこもこクレーン</h1>
-      </div>
-      <div class="title-art-wrap">${createTitleHeroSvg()}</div>
-      <div class="title-parade">
-        ${createPlushSvg('あ', { className: 'title-plush' })}
-        ${createPlushSvg('な', { className: 'title-plush' })}
-        ${createPlushSvg('ま', { className: 'title-plush' })}
-        ${createPlushSvg('わ', { className: 'title-plush' })}
-      </div>
-    `;
+        <h1 class="title-heading">
+          <span class="title-word">ひらがな</span>
+          <span class="title-logo" aria-label="もこもこ">${logo}</span>
+          <span class="title-word">クレーン</span>
+        </h1>
+        <span class="title-pile" aria-hidden="true">${pile}</span>
+      `,
+      'title-cabinet',
+    );
 
     const startBtn = document.createElement('button');
     startBtn.type = 'button';
@@ -306,28 +297,23 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
         .join(' ');
       card.disabled = locked;
 
-      const miniKana = row.kana
-        .map((k) => {
-          const has = (state.counts[k] ?? 0) > 0;
-          return `<span class="mini-kana-chip ${has ? 'is-got' : ''}">${has || !locked ? k : '？'}</span>`;
-        })
+      // 台の中には、まだ取っていない子が並ぶ。そろった台は全員そろって出迎える
+      const inside = row.kana
+        .filter((k) => complete || !state.counts[k])
+        .map((k) => plushImage(k))
         .join('');
-
+      const stars = row.kana.map((k) => `<i class="${state.counts[k] ? 'is-got' : ''}">★</i>`).join('');
+      const plate = `
+        <span class="machine-card-label">${row.label}</span>
+        <span class="machine-card-stars" aria-label="${gotCount} / ${row.kana.length}">${stars}</span>
+      `;
       card.innerHTML = `
-        <div class="machine-card-top">
-          <span class="machine-card-label">${row.label}</span>
-          <span class="machine-card-type">${isBoss ? 'ぼす' : controlLabel(row.control)}</span>
-        </div>
-        <div class="machine-card-kana">${miniKana}</div>
-        <div class="machine-card-foot">
-          ${
-            locked
-              ? `<span class="machine-lock-note">🔒 あと ${remainingForBoss}もじ</span>`
-              : complete
-                ? `<span class="machine-complete-note">★ かんせい！（おかわりOK）</span>`
-                : `<span class="machine-count-note">${gotCount} / ${row.kana.length}</span>`
-          }
-        </div>
+        ${cabinetHtml(isBoss ? 'boss' : 'standard', inside)}
+        <span class="machine-card-plate">
+          ${plate}
+          ${isBoss ? `<span class="machine-boss-note">${locked ? `🔒 あと ${remainingForBoss}もじ で ひらくよ` : 'さいごの ぼすだい！'}</span>` : ''}
+        </span>
+        ${complete ? '<span class="machine-complete-note">かんせい！</span>' : ''}
       `;
 
       card.addEventListener('click', () => {
@@ -606,7 +592,8 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
         tile.className = `zukan-tile ${caught ? 'is-caught' : 'is-empty'}`;
         tile.setAttribute('aria-label', caught ? `${kanaId} を よみあげる` : 'まだ とっていない もじ');
         tile.innerHTML = `
-          ${createPlushSvg(kanaId, { caught, className: 'zukan-plush-svg' })}
+          ${plushImage(kanaId, 'zukan-plush')}
+          <span class="zukan-word">${caught ? KANA_WORDS[kanaId] : '？'}</span>
           ${caught && count > 1 ? `<span class="zukan-count">×${count}</span>` : ''}
         `;
         tile.addEventListener('click', () => {
@@ -644,9 +631,9 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
     const content = document.createElement('div');
     content.className = 'clear-content';
     content.innerHTML = `
-      <div class="clear-badge">★ 46もじ ぜんぶ そろったよ！ ★</div>
+      <div class="clear-badge">46もじ かんせい！</div>
       <h1 class="clear-heading">おめでとう！</h1>
-      <div class="clear-art">${createEndingParadeSvg()}</div>
+      <span class="cutscene-spacer"></span>
     `;
 
     const actions = document.createElement('div');
@@ -655,7 +642,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
     const replayBtn = document.createElement('button');
     replayBtn.type = 'button';
     replayBtn.className = 'big-btn big-btn--primary';
-    replayBtn.textContent = 'えんでぃんぐを もういちど みる';
+    replayBtn.textContent = 'もういちど みる';
     replayBtn.addEventListener('click', () => {
       if (isInputBlocked()) return;
       audio.playSe('tap');
@@ -675,7 +662,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
     const selectBtn = document.createElement('button');
     selectBtn.type = 'button';
     selectBtn.className = 'big-btn big-btn--mint';
-    selectBtn.textContent = 'だい を えらんで あそぶ';
+    selectBtn.textContent = 'だい を えらぶ';
     selectBtn.addEventListener('click', () => {
       if (isInputBlocked()) return;
       audio.playSe('tap');
@@ -696,6 +683,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
 
     actions.append(replayBtn, zukanBtn, selectBtn, resetBtn);
     content.append(actions);
+    el.innerHTML = endingPicture;
     el.append(topBar, content);
     sceneHost.replaceChildren(el);
   };
@@ -785,7 +773,7 @@ export const createApp: CreateApp = ({ root, engine, audio }) => {
         break;
       case 'plush_caught':
         audio.playSe('get');
-        audio.speak({ kind: 'kana', id: event.kanaId });
+        audio.speak({ kind: 'kana', id: event.kanaId, brief: event.inFever });
         if (craneRenderer) {
           craneRenderer.emitSparkles(0.08, 0.2, 0.1, 16);
         }

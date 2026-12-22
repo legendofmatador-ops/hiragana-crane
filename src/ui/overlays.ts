@@ -1,5 +1,6 @@
 import { createRotatePhoneSvg } from '../art/characters';
-import { createPlushSvg } from '../art/plush';
+import { plushImage } from '../art/pictures';
+import { KANA_WORDS } from '../data/voice';
 import type { KanaId } from '../core/types';
 
 /** 自前の確認ダイアログ（window.confirm は使わない） */
@@ -116,12 +117,13 @@ export class PlayToastView {
   }
 
   showCaught(kanaId: KanaId, isNew: boolean): void {
-    this.timerMs = 1750;
+    this.timerMs = 2600;
     this.element.className = 'play-toast play-toast--caught';
     this.element.innerHTML = `
-      <div class="play-toast-plush">${createPlushSvg(kanaId, { showNewStar: isNew })}</div>
+      <div class="play-toast-plush">${plushImage(kanaId)}</div>
       <div class="play-toast-text">
         <span class="play-toast-main">「${kanaId}」 とれたよ！</span>
+        <span class="play-toast-word">${KANA_WORDS[kanaId]}の ${kanaId}</span>
         ${isNew ? '<span class="play-toast-badge">あたらしい！</span>' : ''}
       </div>
     `;

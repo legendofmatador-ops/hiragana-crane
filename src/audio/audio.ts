@@ -4,8 +4,9 @@ import { SePlayer } from './sePlayer';
 import { createNoiseBuffer } from './synth';
 import { VoicePlayer } from './voicePlayer';
 
-const BGM_BASE_GAIN = 0.52;
-const BGM_DUCK_GAIN = 0.2;
+/** 効果音に埋もれず、スマホの小さなスピーカーでも聞こえる大きさ */
+const BGM_BASE_GAIN = 2.2;
+const BGM_DUCK_GAIN = 0.8;
 const SE_BASE_GAIN = 0.85;
 const EPS = 0.0001;
 
@@ -75,6 +76,10 @@ export const createAudio: CreateAudio = () => {
   let isMuted = false;
   let isSuspended = false;
   let isVoiceDucking = false;
+  /** 一度でもタップされたか。iOS はタップより前に作った音の土台が鳴らないことがある */
+  let hasGesture = false;
+  let lastClock = -1;
+  let stuckChecks = 0;
 
   const ensureGraph = (): AudioContext | null => {
     if (ctx) return ctx;
@@ -101,10 +106,20 @@ export const createAudio: CreateAudio = () => {
       const seBus = audioCtx.createGain();
       seBus.gain.setValueAtTime(SE_BASE_GAIN, audioCtx.currentTime);
 
-      bgmBus.connect(master);
+      // スマホのスピーカーで出ない低音を抑え、聞こえるメロディーの音量を確保する
+      const bgmLowCut = audioCtx.createBiquadFilter();
+      bgmLowCut.type = 'lowshelf';
+      bgmLowCut.frequency.setValueAtTime(300, audioCtx.currentTime);
+      bgmLowCut.gain.setValueAtTime(-9, audioCtx.currentTime);
+      bgmBus.connect(bgmLowCut);
+      bgmLowCut.connect(master);
       seBus.connect(master);
       master.connect(compressor);
-      compressor.connect(audioCtx.destination);
+      // 圧縮後に少しだけ下げ、効果音が重なっても音割れしないようにする
+      const output = audioCtx.createGain();
+      output.gain.setValueAtTime(0.88, audioCtx.currentTime);
+      compressor.connect(output);
+      output.connect(audioCtx.destination);
 
       ctx = audioCtx;
       masterGain = master;
@@ -152,13 +167,47 @@ export const createAudio: CreateAudio = () => {
     }
   };
 
+  /**
+   * iOS では読み上げや通知のたびに音の土台が止められ、BGM だけ戻らないことがある。
+   * 止まっていたら起こし、「動いている」のに時計が進まないときは作り直す。
+   */
+  let watchdog: number | null = null;
+  const startWatchdog = (): void => {
+    if (watchdog !== null) return;
+    watchdog = window.setInterval(() => {
+      if (!ctx || isSuspended) return;
+      if (ctx.state !== 'running') {
+        stuckChecks = 0;
+        void ctx.resume().then(() => {
+          if (!isSuspended) bgmPlayer.onUnlocked();
+        }).catch(() => {});
+        return;
+      }
+      stuckChecks = ctx.currentTime === lastClock ? stuckChecks + 1 : 0;
+      lastClock = ctx.currentTime;
+      if (stuckChecks >= 3) {
+        stuckChecks = 0;
+        const dead = ctx;
+        bgmPlayer.onSuspend();
+        ctx = null;
+        void dead.close().catch(() => {});
+        ensureGraph();
+        bgmPlayer.onResume();
+      } else bgmPlayer.onUnlocked();
+    }, 700);
+  };
+
   return {
     unlock(): void {
       try {
+        hasGesture = true;
         bypassSilentMode();
-        voicePlayer.unlock();
         const audioCtx = ensureGraph();
-        if (!audioCtx) return;
+        if (!audioCtx) {
+          voicePlayer.unlock();
+          return;
+        }
+        startWatchdog();
         if (audioCtx.state === 'running') {
           if (!isSuspended) bgmPlayer.onUnlocked();
         } else {
@@ -167,6 +216,7 @@ export const createAudio: CreateAudio = () => {
             if (!isSuspended) bgmPlayer.onUnlocked();
           }).catch(() => {});
         }
+        voicePlayer.unlock();
       } catch {
         // 音が出せない環境では黙って何もしない
       }
@@ -174,7 +224,7 @@ export const createAudio: CreateAudio = () => {
 
     playBgm(id: BgmId): void {
       try {
-        ensureGraph();
+        if (hasGesture) ensureGraph();
         bgmPlayer.play(id);
       } catch {
         // ignore
@@ -192,7 +242,7 @@ export const createAudio: CreateAudio = () => {
     playSe(id: SeId): void {
       try {
         if (isMuted || isSuspended) return;
-        const audioCtx = ensureGraph();
+        const audioCtx = hasGesture ? ensureGraph() : null;
         if (!audioCtx || !seGain || !noiseBuffer) return;
         if (audioCtx.state !== 'running') return;
         sePlayer.play(audioCtx, seGain, noiseBuffer, id);
