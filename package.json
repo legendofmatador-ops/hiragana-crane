@@ -1,0 +1,26 @@
+{
+  "name": "hiragana-crane",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:all": "vitest run --mode phase2",
+    "verify:claude": "npm run build && npm test && node scripts/check-harness.mjs claude",
+    "verify:antigravity": "npm run build && npm test && node scripts/check-harness.mjs antigravity",
+    "verify:codex": "npm run build && npm test && node scripts/check-harness.mjs codex"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
